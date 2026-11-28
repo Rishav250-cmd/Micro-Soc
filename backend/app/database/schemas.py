@@ -13,7 +13,7 @@ class LogEventIn(BaseModel):
     method: str
     url: str
     status: int
-    payload: str
+    payload: str = ""
     label: str | None = None
 
 
