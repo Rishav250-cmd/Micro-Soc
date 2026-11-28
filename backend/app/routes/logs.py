@@ -4,7 +4,9 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database.db import get_db
+from app.database.models import Detection
 from app.database.schemas import LogEventIn, LogEventOut
+from app.detection.rules import run_all_rules
 from app.services.log_service import get_logs, save_log
 
 router = APIRouter()
@@ -17,7 +19,21 @@ def create_logs(
 ) -> dict[str, list[int]]:
     """Save one log event or a list of events and return their IDs."""
     events = log_or_logs if isinstance(log_or_logs, list) else [log_or_logs]
-    saved_logs = [save_log(db, log) for log in events]
+    saved_logs = []
+    for log in events:
+        saved_log = save_log(db, log)
+        detections = run_all_rules(db, saved_log)
+        for detection in detections:
+            db.add(
+                Detection(
+                    event_id=saved_log.id,
+                    ip=saved_log.ip,
+                    **detection,
+                )
+            )
+        if detections:
+            db.commit()
+        saved_logs.append(saved_log)
     return {"ids": [log.id for log in saved_logs]}
 
 
