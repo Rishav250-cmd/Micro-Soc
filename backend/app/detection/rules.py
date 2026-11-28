@@ -1,8 +1,21 @@
 """Simple pattern-based rules for common web attacks."""
 
 import re
+from datetime import datetime, timedelta, timezone
 from typing import TypedDict
 from urllib.parse import unquote
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.database.models import LogEvent
+
+
+# Stateful rule thresholds and time windows.
+BRUTE_FORCE_FAILURE_THRESHOLD = 5
+BRUTE_FORCE_WINDOW_SECONDS = 60
+TRAFFIC_SPIKE_REQUEST_THRESHOLD = 50
+TRAFFIC_SPIKE_WINDOW_SECONDS = 10
 
 
 class DetectionResult(TypedDict):
@@ -66,3 +79,119 @@ def detect_sqli(log: object) -> DetectionResult | None:
 def detect_xss(log: object) -> DetectionResult | None:
     """Detect common cross-site scripting indicators in a log event."""
     return _detect(log, XSS_PATTERNS, "xss")
+
+
+def _log_value(log: object, field: str, default: object = None) -> object:
+    """Read a field from either a dictionary or a model-like object."""
+    if isinstance(log, dict):
+        return log.get(field, default)
+    return getattr(log, field, default)
+
+
+def _event_time(log: object) -> datetime | None:
+    """Get the log timestamp as a naive UTC datetime for SQLite queries."""
+    value = _log_value(log, "time")
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
+
+
+def _current_log_is_saved(db: Session, log: object) -> bool:
+    """Check whether the event passed to a rule is already in the database."""
+    event_id = _log_value(log, "id")
+    if event_id is None:
+        return False
+    return db.query(LogEvent.id).filter(LogEvent.id == event_id).first() is not None
+
+
+def detect_brute_force(db: Session, log: object) -> DetectionResult | None:
+    """Detect repeated failed requests to login URLs from one IP address."""
+    ip = _log_value(log, "ip")
+    event_time = _event_time(log)
+    url = str(_log_value(log, "url", ""))
+    status = _log_value(log, "status")
+    if not ip or event_time is None:
+        return None
+
+    window_start = event_time - timedelta(seconds=BRUTE_FORCE_WINDOW_SECONDS)
+    count = (
+        db.query(LogEvent.id)
+        .filter(
+            LogEvent.ip == ip,
+            LogEvent.status.in_([401, 403]),
+            func.lower(LogEvent.url).contains("login"),
+            LogEvent.time >= window_start,
+            LogEvent.time <= event_time,
+        )
+        .count()
+    )
+
+    # Include the incoming log when the caller has not saved it yet.
+    if (
+        not _current_log_is_saved(db, log)
+        and status in (401, 403)
+        and "login" in url.lower()
+    ):
+        count += 1
+
+    if count >= BRUTE_FORCE_FAILURE_THRESHOLD:
+        return {
+            "attack_type": "brute_force",
+            "severity": "high",
+            "score": 0.9,
+            "reason": (
+                f"The same IP had {count} failed login requests within "
+                f"{BRUTE_FORCE_WINDOW_SECONDS} seconds."
+            ),
+        }
+    return None
+
+
+def detect_traffic_spike(db: Session, log: object) -> DetectionResult | None:
+    """Detect an unusually high request count from one IP address."""
+    ip = _log_value(log, "ip")
+    event_time = _event_time(log)
+    if not ip or event_time is None:
+        return None
+
+    window_start = event_time - timedelta(seconds=TRAFFIC_SPIKE_WINDOW_SECONDS)
+    count = (
+        db.query(LogEvent.id)
+        .filter(
+            LogEvent.ip == ip,
+            LogEvent.time >= window_start,
+            LogEvent.time <= event_time,
+        )
+        .count()
+    )
+
+    # Include the incoming log when the caller has not saved it yet.
+    if not _current_log_is_saved(db, log):
+        count += 1
+
+    if count > TRAFFIC_SPIKE_REQUEST_THRESHOLD:
+        return {
+            "attack_type": "traffic_spike",
+            "severity": "high",
+            "score": 0.9,
+            "reason": (
+                f"The same IP sent {count} requests within "
+                f"{TRAFFIC_SPIKE_WINDOW_SECONDS} seconds."
+            ),
+        }
+    return None
+
+
+def run_all_rules(db: Session, log: object) -> list[DetectionResult]:
+    """Run all four detection rules and return each matching detection."""
+    results = [
+        detect_sqli(log),
+        detect_xss(log),
+        detect_brute_force(db, log),
+        detect_traffic_spike(db, log),
+    ]
+    return [result for result in results if result is not None]
