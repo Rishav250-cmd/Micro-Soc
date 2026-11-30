@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Recommendation",
+  "type": "object",
+  "properties": {
+    "incident_id": {
+      "type": "string",
+      "description": "Unique identifier for the incident (e.g., inc_evt_101)"
+    },
+    "action": {
+      "type": "string",
+      "enum": ["alert", "rate_limit", "block_ip"],
+      "description": "Recommended security response action"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Clear, concise explanation of why this action was chosen"
+    },
+    "needs_approval": {
+      "type": "boolean",
+      "description": "True if a human must approve before execution (high-impact actions)"
+    }
+  },
+  "required": ["incident_id", "action", "reason", "needs_approval"],
+  "additionalProperties": false
+}
