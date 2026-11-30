@@ -3,6 +3,32 @@
 from typing import TypedDict
 
 
+# Common pages and API paths used by ordinary site visitors.
+NORMAL_URLS = [
+    "/home",
+    "/products",
+    "/about",
+    "/cart",
+    "/search?q=shoes",
+    "/login",
+    "/api/items",
+]
+
+# GET is the usual browsing method; POST is mostly used for login forms.
+NORMAL_METHODS = ["GET", "POST"]
+NORMAL_METHOD_WEIGHTS = [0.85, 0.15]
+
+# Documentation and private network ranges keep the synthetic IPs non-routable.
+NORMAL_IPS = [
+    "10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14", "10.0.0.15",
+    "10.0.0.21", "10.0.0.22", "10.0.0.23", "10.0.0.24", "10.0.0.25",
+    "10.0.1.11", "10.0.1.12", "10.0.1.13", "10.0.1.14", "10.0.1.15",
+    "192.168.1.21", "192.168.1.22", "192.168.1.23", "192.168.1.24", "192.168.1.25",
+    "192.168.1.31", "192.168.1.32", "192.168.1.33", "192.168.1.34", "192.168.1.35",
+    "172.16.0.11", "172.16.0.12", "172.16.0.13", "172.16.0.14", "172.16.0.15",
+]
+
+
 class LogPattern(TypedDict):
     """The variable parts of a generated log event."""
 
