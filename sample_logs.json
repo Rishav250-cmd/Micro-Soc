@@ -1,0 +1,182 @@
+[
+  {
+    "time": "2026-11-29T10:00:00",
+    "ip": "10.0.1.12",
+    "method": "GET",
+    "url": "/search?q=shoes",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:00:00",
+    "ip": "203.0.113.42",
+    "method": "GET",
+    "url": "/search?q=' OR 'a'='a",
+    "status": 200,
+    "payload": "",
+    "label": "sqli"
+  },
+  {
+    "time": "2026-11-29T10:00:00",
+    "ip": "198.51.100.52",
+    "method": "GET",
+    "url": "/comments?q=<a href=javascript:alert(1)>click</a>",
+    "status": 200,
+    "payload": "",
+    "label": "xss"
+  },
+  {
+    "time": "2026-11-29T10:00:08",
+    "ip": "10.0.0.14",
+    "method": "GET",
+    "url": "/search?q=shoes",
+    "status": 304,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:00:14",
+    "ip": "172.16.0.14",
+    "method": "GET",
+    "url": "/products",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:00:37",
+    "ip": "10.0.1.13",
+    "method": "GET",
+    "url": "/about",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:00:53",
+    "ip": "192.168.1.25",
+    "method": "GET",
+    "url": "/login",
+    "status": 401,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:13",
+    "ip": "10.0.1.13",
+    "method": "GET",
+    "url": "/about",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:34",
+    "ip": "172.16.0.14",
+    "method": "GET",
+    "url": "/login",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:38",
+    "ip": "10.0.0.12",
+    "method": "GET",
+    "url": "/api/items",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:53",
+    "ip": "192.168.1.23",
+    "method": "GET",
+    "url": "/api/items",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:57",
+    "ip": "10.0.1.11",
+    "method": "GET",
+    "url": "/about",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:02:27",
+    "ip": "10.0.0.13",
+    "method": "GET",
+    "url": "/about",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:02:43",
+    "ip": "172.16.0.11",
+    "method": "GET",
+    "url": "/about",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:05:12",
+    "ip": "203.0.113.42",
+    "method": "POST",
+    "url": "/search",
+    "status": 200,
+    "payload": "1%27%20AND%20sleep%285%29--",
+    "label": "sqli"
+  },
+  {
+    "time": "2026-11-29T10:05:12",
+    "ip": "198.51.100.52",
+    "method": "POST",
+    "url": "/comments",
+    "status": 200,
+    "payload": "%3Cinput%20onfocus%3Dalert%281%29%20autofocus%3E",
+    "label": "xss"
+  },
+  {
+    "time": "2026-11-29T11:13:46",
+    "ip": "198.51.100.100",
+    "method": "POST",
+    "url": "/login",
+    "status": 401,
+    "payload": "user=alice&password=example",
+    "label": "brute_force"
+  },
+  {
+    "time": "2026-11-29T11:13:53",
+    "ip": "198.51.100.100",
+    "method": "POST",
+    "url": "/login",
+    "status": 401,
+    "payload": "user=alice&password=example",
+    "label": "brute_force"
+  },
+  {
+    "time": "2026-11-29T11:43:16.800",
+    "ip": "203.0.113.100",
+    "method": "GET",
+    "url": "/products",
+    "status": 200,
+    "payload": "",
+    "label": "traffic_spike"
+  },
+  {
+    "time": "2026-11-29T11:43:16.900",
+    "ip": "203.0.113.100",
+    "method": "GET",
+    "url": "/products",
+    "status": 200,
+    "payload": "",
+    "label": "traffic_spike"
+  }
+]

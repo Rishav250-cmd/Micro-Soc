@@ -11,6 +11,8 @@ try:  # Support both ``python -m log_generator.generator`` and direct execution.
         NORMAL_METHOD_WEIGHTS,
         NORMAL_URLS,
         PATTERNS,
+        SQLI_PAYLOADS,
+        XSS_PAYLOADS,
     )
 except ModuleNotFoundError:  # pragma: no cover - used when run as a script
     from patterns import (
@@ -19,6 +21,8 @@ except ModuleNotFoundError:  # pragma: no cover - used when run as a script
         NORMAL_METHOD_WEIGHTS,
         NORMAL_URLS,
         PATTERNS,
+        SQLI_PAYLOADS,
+        XSS_PAYLOADS,
     )
 
 
@@ -35,6 +39,10 @@ class LogEvent(TypedDict):
 LABELS = ("normal", "sqli", "xss", "brute_force", "traffic_spike")
 NORMAL_STATUSES = [200, 301, 304, 404]
 NORMAL_STATUS_WEIGHTS = [0.82, 0.08, 0.07, 0.03]
+ATTACK_STATUSES = [200, 500]
+ATTACK_STATUS_WEIGHTS = [0.8, 0.2]
+SQLI_IPS = ["203.0.113.40", "203.0.113.41", "203.0.113.42"]
+XSS_IPS = ["198.51.100.50", "198.51.100.51", "198.51.100.52"]
 
 
 def generate_normal_logs(
@@ -92,6 +100,175 @@ def generate_normal_logs(
     return events
 
 
+def generate_sqli_logs(
+    n: int,
+    start_time: datetime | str,
+    seed: int | None = None,
+) -> list[LogEvent]:
+    """Generate SQL injection events with raw and URL-encoded examples."""
+    return _generate_attack_logs(
+        n=n,
+        start_time=start_time,
+        seed=seed,
+        attack_type="sqli",
+        payloads=SQLI_PAYLOADS,
+        attacker_ips=SQLI_IPS,
+        endpoint="/search",
+    )
+
+
+def generate_xss_logs(
+    n: int,
+    start_time: datetime | str,
+    seed: int | None = None,
+) -> list[LogEvent]:
+    """Generate cross-site scripting events with raw and encoded examples."""
+    return _generate_attack_logs(
+        n=n,
+        start_time=start_time,
+        seed=seed,
+        attack_type="xss",
+        payloads=XSS_PAYLOADS,
+        attacker_ips=XSS_IPS,
+        endpoint="/comments",
+    )
+
+
+def generate_brute_force_logs(
+    attacker_ip: str,
+    start_time: datetime | str,
+    attempts: int = 8,
+    success: bool = False,
+    seed: int | None = None,
+) -> list[LogEvent]:
+    """Generate failed login attempts, optionally followed by a success.
+
+    ``attempts`` is the number of 401 responses. Gaps are 3 to 8 seconds and
+    the full sequence stays within 60 seconds so the detection rule can count it.
+    """
+    if attempts < 5:
+        raise ValueError("attempts must be at least 5 to exercise the brute-force rule")
+    request_count = attempts + int(success)
+    if request_count > 21:
+        raise ValueError("attempts and optional success must fit within a 60-second window")
+
+    current_time = _parse_start_time(start_time)
+    rng = random.Random(seed)
+    events: list[LogEvent] = []
+    elapsed = 0
+    total_gaps = request_count - 1
+
+    for index in range(request_count):
+        if index:
+            remaining_gaps = total_gaps - index
+            max_gap = min(8, 60 - elapsed - 3 * remaining_gaps)
+            gap = rng.randint(3, max_gap)
+            current_time += timedelta(seconds=gap)
+            elapsed += gap
+
+        is_success = success and index == request_count - 1
+        events.append(
+            {
+                "time": current_time.isoformat(timespec="seconds"),
+                "ip": attacker_ip,
+                "method": "POST",
+                "url": "/login",
+                "status": 200 if is_success else 401,
+                "payload": "user=alice&password=example",
+                "label": "brute_force",
+            }
+        )
+
+    return events
+
+
+def generate_traffic_spike_logs(
+    attacker_ip: str,
+    start_time: datetime | str,
+    count: int = 80,
+    seed: int | None = None,
+) -> list[LogEvent]:
+    """Generate a same-IP GET burst, with all requests inside eight seconds."""
+    if count < 51:
+        raise ValueError("count must be at least 51 to exercise the traffic-spike rule")
+
+    start = _parse_start_time(start_time)
+    rng = random.Random(seed)
+    urls = ["/", "/products", "/api/items"]
+    span_seconds = 7.9
+    gap_seconds = span_seconds / (count - 1)
+    events: list[LogEvent] = []
+
+    for index in range(count):
+        request_time = start + timedelta(seconds=index * gap_seconds)
+        events.append(
+            {
+                "time": request_time.isoformat(timespec="milliseconds"),
+                "ip": attacker_ip,
+                "method": "GET",
+                "url": rng.choice(urls),
+                "status": 200,
+                "payload": "",
+                "label": "traffic_spike",
+            }
+        )
+
+    return events
+
+
+def _parse_start_time(start_time: datetime | str) -> datetime:
+    """Accept either a datetime or an ISO timestamp string."""
+    if isinstance(start_time, str):
+        return datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+    return start_time
+
+
+def _generate_attack_logs(
+    n: int,
+    start_time: datetime | str,
+    seed: int | None,
+    attack_type: str,
+    payloads: list[str],
+    attacker_ips: list[str],
+    endpoint: str,
+) -> list[LogEvent]:
+    """Build seeded attack events, alternating URL and body placement."""
+    from urllib.parse import quote
+
+    if n < 0:
+        raise ValueError("n must be zero or greater")
+    if isinstance(start_time, str):
+        current_time = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+    else:
+        current_time = start_time
+
+    rng = random.Random(seed)
+    events: list[LogEvent] = []
+
+    for index in range(n):
+        if index:
+            current_time += timedelta(seconds=rng.randint(1, 30))
+        raw_payload = rng.choice(payloads)
+        # Alternate placement and include encoded samples predictably, even
+        # when a short demo set is generated.
+        encoded = index % 3 == 1
+        value = quote(raw_payload, safe="") if encoded else raw_payload
+        in_url = index % 2 == 0
+        events.append(
+            {
+                "time": current_time.isoformat(timespec="seconds"),
+                "ip": rng.choice(attacker_ips),
+                "method": "GET" if in_url else "POST",
+                "url": f"{endpoint}?q={value}" if in_url else endpoint,
+                "status": rng.choices(ATTACK_STATUSES, weights=ATTACK_STATUS_WEIGHTS, k=1)[0],
+                "payload": "" if in_url else value,
+                "label": attack_type,
+            }
+        )
+
+    return events
+
+
 def generate_logs(
     count: int = 100,
     start_time: datetime | None = None,
@@ -140,4 +317,8 @@ def generate_logs(
 if __name__ == "__main__":
     from pprint import pprint
 
-    pprint(generate_normal_logs(10, datetime(2026, 11, 29, 10, 0, 0), seed=7))
+    example_time = datetime(2026, 11, 29, 10, 0, 0)
+    print("SQL injection logs:")
+    pprint(generate_sqli_logs(5, example_time, seed=7))
+    print("XSS logs:")
+    pprint(generate_xss_logs(5, example_time, seed=7))

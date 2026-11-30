@@ -28,6 +28,36 @@ NORMAL_IPS = [
     "172.16.0.11", "172.16.0.12", "172.16.0.13", "172.16.0.14", "172.16.0.15",
 ]
 
+SQLI_PAYLOADS = [
+    "' OR 1=1 --",
+    "admin'--",
+    "UNION SELECT username,password FROM users",
+    "'; DROP TABLE users;--",
+    "1' AND sleep(5)--",
+    "' OR 'a'='a",
+    "1 UNION SELECT NULL,NULL--",
+    "' AND 1=2 UNION SELECT database(),user()--",
+    "0; SELECT * FROM users--",
+    "' OR 1=1#",
+    "1) OR (1=1",
+    "' WAITFOR DELAY '0:0:5'--",
+]
+
+XSS_PAYLOADS = [
+    "<script>alert(1)</script>",
+    "<img src=x onerror=alert(1)>",
+    "javascript:alert(1)",
+    "<svg onload=alert(1)>",
+    "<iframe src=javascript:alert(1)>",
+    "<body onload=alert(1)>",
+    "<input onfocus=alert(1) autofocus>",
+    "<a href=javascript:alert(1)>click</a>",
+    "<details open ontoggle=alert(1)>",
+    "<video><source onerror=alert(1)>",
+    "<marquee onstart=alert(1)>",
+    "<svg><script>alert(1)</script></svg>",
+]
+
 
 class LogPattern(TypedDict):
     """The variable parts of a generated log event."""

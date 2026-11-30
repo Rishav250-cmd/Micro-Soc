@@ -1,26 +1,57 @@
 # MicroSOC log generator
 
-Generate synthetic web log events labeled `normal`, `sqli`, `xss`,
-`brute_force`, or `traffic_spike`. Events use the shared fields `time`, `ip`,
-`method`, `url`, `status`, `payload`, and `label`.
+This folder creates repeatable synthetic web logs and can send them to the
+MicroSOC backend for API and detection demos.
 
-```python
-from datetime import datetime
+## Generate the dataset
 
-from log_generator.export import export_csv, export_json
-from log_generator.generator import generate_normal_logs
+From the project root, run:
 
-events = generate_normal_logs(
-    n=100,
-    start_time=datetime(2026, 11, 29, 10, 0, 0),
-    seed=7,
-)
-export_json(events, "sample_logs.json")
-export_csv(events, "sample_logs.csv")
+```sh
+python3 log_generator/export.py --seed 7
 ```
 
-The normal generator uses mostly `GET` requests, a smaller number of `POST`
-login requests, and irregular timestamps 1 to 30 seconds apart. Pass the same
-seed to get the same events again. Run `python3 log_generator/generator.py` to
-print a ten-event example. `generate_logs` remains available for mixed normal
-and attack samples.
+The command creates `logs.json`, `logs.csv`, and `sample_logs.json` in the
+current directory. `sample_logs.json` contains 20 mixed events for quick API
+checks. Use `--output-dir path/to/folder` to choose another output folder. A
+seed makes the generated data repeatable.
+
+## File formats
+
+- `logs.json` and `sample_logs.json` are JSON lists of log event objects.
+- `logs.csv` is a CSV file with one event per row and a header row.
+- Each event has exactly these seven fields, in JSON or CSV:
+  `time`, `ip`, `method`, `url`, `status`, `payload`, `label`.
+- `time` is an ISO timestamp and `status` is an integer.
+
+**The seven field names are locked. Do not rename or remove them.** The backend
+and the other MicroSOC components depend on these shared names.
+
+## Labels
+
+- `normal`: ordinary browsing, with mostly successful requests.
+- `sqli`: requests containing SQL injection payloads.
+- `xss`: requests containing cross-site scripting payloads.
+- `brute_force`: repeated failed login attempts from one IP address.
+- `traffic_spike`: a burst of GET requests from one IP address.
+
+## Send logs to the backend
+
+Install the `requests` client if needed, then start the backend and send the
+generated dataset from the project root:
+
+```sh
+python3 -m pip install requests
+python3 log_generator/send_logs.py
+```
+
+The sender reads `logs.json` and posts batches of 100 to
+`http://localhost:8000/logs`. Change the endpoint with `--url` and add a pause
+between batches with `--delay` (seconds):
+
+```sh
+python3 log_generator/send_logs.py --url http://localhost:8000/logs --delay 0.2
+```
+
+The script prints the number accepted by the API. To view more than the API's
+default 100 most recent entries, request `GET http://localhost:8000/logs?limit=3000`.

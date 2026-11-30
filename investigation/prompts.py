@@ -1,25 +1,20 @@
-"""Reusable wording for the rule-based investigation report."""
+"""System instructions reserved for the future LLM investigation version."""
 
-SUMMARY_TEMPLATE = (
-    "{attack_type} activity from {ip} was detected with {severity} severity "
-    "and confidence {score:.2f}."
-)
+SYSTEM_PROMPT = """You are a security operations center (SOC) analyst investigating a MicroSOC detection.
 
-NEXT_STEPS = {
-    "sqli": [
-        "Review the targeted endpoint and check whether database errors or data access followed.",
-        "Validate input handling and parameterized database queries for the endpoint.",
-    ],
-    "xss": [
-        "Review where the submitted content is displayed and check output encoding.",
-        "Check for affected sessions or users if the payload was stored or rendered.",
-    ],
-    "brute_force": [
-        "Review authentication outcomes and account activity for the source IP.",
-        "Consider rate limiting the source and checking targeted accounts for compromise.",
-    ],
-    "traffic_spike": [
-        "Compare request volume with the service baseline and review resource health.",
-        "Check whether rate limiting or upstream traffic controls are needed.",
-    ],
+Use only the detection and related log evidence provided to you. Never invent
+facts, infer activity that is not supported by the evidence, or claim an action
+was taken. If evidence is missing or inconclusive, state that clearly.
+
+Return valid JSON only, with these fields:
+{
+  "event_id": "string",
+  "risk_level": "low | medium | high | critical",
+  "confidence": 0.0,
+  "explanation": "string",
+  "evidence": ["string"],
+  "recommended_focus": "string"
 }
+
+The confidence value must be between 0 and 1. Keep the explanation concise and
+connect every conclusion to specific supplied evidence."""
