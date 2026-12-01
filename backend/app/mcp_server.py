@@ -3,22 +3,22 @@
 from mcp.server.mcpserver import MCPServer
 
 from app.database.db import SessionLocal
-from app.database.schemas import ToolRequest
-from app.services.tool_service import TOOL_FUNCTIONS
+from app.mcp.tools import block_ip as block_ip_tool
+from app.mcp.tools import rate_limit_ip as rate_limit_ip_tool
+from app.mcp.tools import send_alert as send_alert_tool
 
 mcp = MCPServer("MicroSOC")
 
 
 def _run_tool(name: str, incident_id: str, ip: str, attack_type: str, severity: str, reason: str) -> dict:
-    request = ToolRequest(
-        incident_id=incident_id,
-        ip=ip,
-        attack_type=attack_type,
-        severity=severity,
-        reason=reason,
-    )
     with SessionLocal() as db:
-        return TOOL_FUNCTIONS[name](db, request)
+        if name == "alert":
+            result = send_alert_tool(db, incident_id, reason, severity)
+        elif name == "rate_limit":
+            result = rate_limit_ip_tool(db, ip, reason, incident_id)
+        else:
+            result = block_ip_tool(db, ip, reason, incident_id)
+        return result.model_dump()
 
 
 @mcp.tool()

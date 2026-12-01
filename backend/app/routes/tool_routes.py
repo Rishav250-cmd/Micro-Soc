@@ -5,21 +5,21 @@ from sqlalchemy.orm import Session
 
 from app.database.db import get_db
 from app.database.schemas import ToolRequest
-from app.services.tool_service import TOOL_FUNCTIONS
+from app.mcp.tools import block_ip, rate_limit_ip, send_alert
 
 router = APIRouter()
 
 
 @router.post("/alert")
 def alert(request: ToolRequest, db: Session = Depends(get_db)) -> dict:
-    return TOOL_FUNCTIONS["alert"](db, request)
+    return send_alert(db, request.incident_id, request.reason, request.severity).model_dump()
 
 
 @router.post("/rate_limit")
 def rate_limit(request: ToolRequest, db: Session = Depends(get_db)) -> dict:
-    return TOOL_FUNCTIONS["rate_limit"](db, request)
+    return rate_limit_ip(db, request.ip, request.reason, request.incident_id).model_dump()
 
 
 @router.post("/block_ip")
 def block(request: ToolRequest, db: Session = Depends(get_db)) -> dict:
-    return TOOL_FUNCTIONS["block_ip"](db, request)
+    return block_ip(db, request.ip, request.reason, request.incident_id).model_dump()
