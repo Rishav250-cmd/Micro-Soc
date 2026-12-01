@@ -1,12 +1,12 @@
 """MCP SDK wrapper over the same plain backend action functions as REST."""
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 from app.database.db import SessionLocal
 from app.database.schemas import ToolRequest
 from app.services.tool_service import TOOL_FUNCTIONS
 
-mcp = FastMCP("MicroSOC")
+mcp = MCPServer("MicroSOC")
 
 
 def _run_tool(name: str, incident_id: str, ip: str, attack_type: str, severity: str, reason: str) -> dict:

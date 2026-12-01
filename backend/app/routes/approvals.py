@@ -25,7 +25,7 @@ def decide_approval(
             "message": f"Incident {incident_id} was not found.",
             "incident_id": incident_id,
         }
-    if incident.status != "pending":
+    if incident.status != "pending_approval":
         return {
             "status": "failed",
             "message": f"Incident {incident_id} is not awaiting approval.",
@@ -33,8 +33,7 @@ def decide_approval(
         }
 
     # Persist the human decision before resuming the agent graph.
-    incident.approval_decision = body.decision
-    incident.reviewer = body.reviewer
+    incident.approval = body.decision
     db.commit()
 
     try:
@@ -45,7 +44,9 @@ def decide_approval(
         result = submit_approval(incident_id, body.decision)
         action_result = result.get("action_result") or {}
         action_failed = action_result.get("status") == "failed"
-        incident.status = "failed" if action_failed else result.get("approval_status", body.decision)
+        incident.status = "failed" if action_failed else (
+            "executed" if body.decision == "approved" else "closed"
+        )
         db.commit()
         return {
             "status": "failed" if action_failed else "success",
@@ -59,7 +60,7 @@ def decide_approval(
         }
     except Exception as exc:
         incident.status = "failed"
-        incident.reason = f"Approval resume failed: {exc}"
+        incident.action_reason = f"Approval resume failed: {exc}"
         db.commit()
         return {
             "status": "failed",

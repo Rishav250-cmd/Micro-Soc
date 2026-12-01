@@ -56,13 +56,17 @@ class Incident(Base):
     code = Column(String, nullable=False, unique=True, index=True)
     event_id = Column(Integer, ForeignKey("log_events.id"), nullable=False, unique=True)
     detection_id = Column(Integer, ForeignKey("detections.id"), nullable=False)
-    status = Column(String, nullable=False, default="new")
+    ip = Column(String, nullable=False)
+    attack_type = Column(String, nullable=False)
+    severity = Column(String, nullable=False)
+    score = Column(Float, nullable=False)
     action = Column(String, nullable=True)
-    reason = Column(Text, nullable=True)
-    needs_approval = Column(Boolean, nullable=False, default=False)
-    approval_decision = Column(String, nullable=True)
-    reviewer = Column(String, nullable=True)
+    action_reason = Column(Text, nullable=True)
+    approval = Column(String, nullable=False, default="not_required")
+    status = Column(String, nullable=False, default="open")
+    verified = Column(String, nullable=False, default="no")
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
     event = relationship("LogEvent", back_populates="incident")
     detection = relationship("Detection")
@@ -75,19 +79,35 @@ class BlockedIP(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     ip = Column(String, nullable=False, unique=True, index=True)
-    incident_code = Column(String, nullable=False, index=True)
     reason = Column(Text, nullable=False)
+    incident_id = Column(String, ForeignKey("incidents.code"), nullable=False, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    active = Column(Boolean, nullable=False, default=True)
 
 
-class RateLimit(Base):
-    """Rate limits applied through the backend tool implementation."""
+class RateLimitedIP(Base):
+    """IPs with an active rate limit."""
 
-    __tablename__ = "rate_limits"
+    __tablename__ = "rate_limited_ips"
 
     id = Column(Integer, primary_key=True, index=True)
-    ip = Column(String, nullable=False, index=True)
-    incident_code = Column(String, nullable=False, index=True)
+    ip = Column(String, nullable=False, unique=True, index=True)
     limit_per_minute = Column(Integer, nullable=False)
     reason = Column(Text, nullable=False)
+    incident_id = Column(String, ForeignKey("incidents.code"), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    active = Column(Boolean, nullable=False, default=True)
+
+
+class ActionLog(Base):
+    """Audit trail containing every response tool call and its result."""
+
+    __tablename__ = "action_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    incident_id = Column(String, nullable=False, index=True)
+    tool = Column(String, nullable=False)
+    input = Column(Text, nullable=False)
+    result_status = Column(String, nullable=False)
+    result_message = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

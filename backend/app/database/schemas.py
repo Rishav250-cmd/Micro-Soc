@@ -42,6 +42,34 @@ class DetectionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class IncidentOut(BaseModel):
+    id: int
+    code: str
+    detection_id: int
+    event_id: int
+    ip: str
+    attack_type: str
+    severity: str
+    score: float
+    action: str | None
+    action_reason: str | None
+    approval: Literal["not_required", "pending", "approved", "rejected"]
+    status: Literal["open", "pending_approval", "executed", "failed", "closed"]
+    verified: Literal["yes", "no"] = "no"
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class IncidentUpdate(BaseModel):
+    action: str | None = None
+    status: Literal["open", "pending_approval", "executed", "failed", "closed"] | None = None
+    verified: Literal["yes", "no"] | None = None
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class ToolRequest(BaseModel):
     incident_id: str
     ip: str

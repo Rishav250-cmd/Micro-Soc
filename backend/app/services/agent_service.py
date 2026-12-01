@@ -19,18 +19,19 @@ def run_response_agent(detection_data: dict) -> None:
             if incident is None:
                 return
             incident.action = recommendation.get("action")
-            incident.reason = recommendation.get("reason", detection_data["reason"])
-            incident.needs_approval = bool(recommendation.get("needs_approval", False))
+            incident.action_reason = recommendation.get("reason", detection_data["reason"])
             if result.get("paused_for_approval"):
-                incident.status = "pending"
+                incident.approval = "pending"
+                incident.status = "pending_approval"
             else:
                 action_result = result.get("action_result") or {}
-                incident.status = "failed" if action_result.get("status") == "failed" else "completed"
+                incident.approval = "not_required"
+                incident.status = "failed" if action_result.get("status") == "failed" else "executed"
             db.commit()
     except Exception as exc:
         with SessionLocal() as db:
             incident = db.query(Incident).filter(Incident.code == incident_code).first()
             if incident is not None:
                 incident.status = "failed"
-                incident.reason = f"Response agent failed: {exc}"
+                incident.action_reason = f"Response agent failed: {exc}"
                 db.commit()

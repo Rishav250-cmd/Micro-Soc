@@ -55,6 +55,6 @@ def report(db: Session = Depends(get_db)) -> dict:
 def blocked_ips(db: Session = Depends(get_db)) -> list[dict]:
     """List IPs blocked by an approved response action."""
     return [
-        {"ip": item.ip, "incident_id": item.incident_code, "reason": item.reason}
+        {"ip": item.ip, "incident_id": item.incident_id, "reason": item.reason}
         for item in db.query(BlockedIP).order_by(BlockedIP.id.desc()).all()
     ]

@@ -42,7 +42,7 @@ def test_approved_block_ip_flow() -> None:
         incident_response = requests.get(f"{BASE}/incidents/{incident_id}", timeout=10)
         if incident_response.status_code == 200:
             incident = incident_response.json()
-            if incident["status"] == "pending":
+            if incident["status"] == "pending_approval":
                 break
             if incident["status"] == "failed":
                 raise AssertionError(incident)

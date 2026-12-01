@@ -1,17 +1,17 @@
 """Plain backend functions shared by REST and MCP tool wrappers."""
 
-import os
-
 from sqlalchemy.orm import Session
 
-from app.database.models import BlockedIP, Incident, RateLimit
+from app.config import MCP_LIMIT_PER_MINUTE
+from app.database.models import BlockedIP, Incident, RateLimitedIP
 from app.database.schemas import ToolRequest, ToolResult
+from app.services.incident_service import add_action_log
 
-RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))
+RATE_LIMIT_PER_MINUTE = MCP_LIMIT_PER_MINUTE
 
 
-def _result(tool: str, status: str, message: str, data: dict, details: str) -> dict:
-    return ToolResult(
+def _result(db: Session, request: ToolRequest, tool: str, status: str, message: str, data: dict, details: str) -> dict:
+    result = ToolResult(
         status=status,
         message=message,
         data=data,
@@ -19,6 +19,8 @@ def _result(tool: str, status: str, message: str, data: dict, details: str) -> d
         simulated=False,
         details=details,
     ).model_dump()
+    add_action_log(db, request.incident_id, tool, request.model_dump(), result)
+    return result
 
 
 def _incident_exists(db: Session, code: str) -> bool:
@@ -29,8 +31,10 @@ def send_alert(db: Session, request: ToolRequest, message: str) -> dict:
     """Record an alert action; delivery is represented as an audit result."""
     tool = "alert"
     if not _incident_exists(db, request.incident_id):
-        return _result(tool, "failed", f"Incident {request.incident_id} was not found.", {}, "No alert was recorded.")
+        return _result(db, request, tool, "failed", f"Incident {request.incident_id} was not found.", {}, "No alert was recorded.")
     return _result(
+        db,
+        request,
         tool,
         "success",
         message,
@@ -43,16 +47,24 @@ def rate_limit_ip(db: Session, request: ToolRequest) -> dict:
     """Apply the configured per-minute rate limit to the incident IP."""
     tool = "rate_limit"
     if not _incident_exists(db, request.incident_id):
-        return _result(tool, "failed", f"Incident {request.incident_id} was not found.", {}, "No rate limit was applied.")
-    entry = RateLimit(
-        ip=request.ip,
-        incident_code=request.incident_id,
-        limit_per_minute=RATE_LIMIT_PER_MINUTE,
-        reason=request.reason,
-    )
-    db.add(entry)
-    db.commit()
+        return _result(db, request, tool, "failed", f"Incident {request.incident_id} was not found.", {}, "No rate limit was applied.")
+    entry = db.query(RateLimitedIP).filter(RateLimitedIP.ip == request.ip).first()
+    if entry is None:
+        entry = RateLimitedIP(
+            ip=request.ip,
+            incident_id=request.incident_id,
+            limit_per_minute=RATE_LIMIT_PER_MINUTE,
+            reason=request.reason,
+        )
+        db.add(entry)
+    else:
+        entry.incident_id = request.incident_id
+        entry.limit_per_minute = RATE_LIMIT_PER_MINUTE
+        entry.reason = request.reason
+        entry.active = True
     return _result(
+        db,
+        request,
         tool,
         "success",
         f"Rate limit set to {RATE_LIMIT_PER_MINUTE} requests per minute.",
@@ -65,12 +77,17 @@ def block_ip(db: Session, request: ToolRequest) -> dict:
     """Add the incident IP to the blocked IP table."""
     tool = "block_ip"
     if not _incident_exists(db, request.incident_id):
-        return _result(tool, "failed", f"Incident {request.incident_id} was not found.", {}, "No IP was blocked.")
+        return _result(db, request, tool, "failed", f"Incident {request.incident_id} was not found.", {}, "No IP was blocked.")
     existing = db.query(BlockedIP).filter(BlockedIP.ip == request.ip).first()
     if existing is None:
-        db.add(BlockedIP(ip=request.ip, incident_code=request.incident_id, reason=request.reason))
-        db.commit()
+        db.add(BlockedIP(ip=request.ip, incident_id=request.incident_id, reason=request.reason))
+    else:
+        existing.incident_id = request.incident_id
+        existing.reason = request.reason
+        existing.active = True
     return _result(
+        db,
+        request,
         tool,
         "success",
         f"IP {request.ip} is blocked.",
@@ -89,8 +106,8 @@ def generate_report(db: Session) -> dict:
                 "incident_id": incident.code,
                 "status": incident.status,
                 "action": incident.action,
-                "reason": incident.reason,
-                "needs_approval": incident.needs_approval,
+                "action_reason": incident.action_reason,
+                "approval": incident.approval,
             }
             for incident in incidents
         ],

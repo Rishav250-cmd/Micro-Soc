@@ -4,11 +4,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database.db import get_db
-from app.database.models import Detection, Incident
+from app.database.models import Detection
 from app.database.schemas import LogEventIn, LogEventOut
 from app.detection.rules import run_all_rules
 from app.services.log_service import get_logs, save_log
 from app.services.agent_service import run_response_agent
+from app.services.incident_service import SEVERITY_RANK, create_incident_from_detection
 
 router = APIRouter()
 
@@ -26,23 +27,23 @@ def create_logs(
         saved_log = save_log(db, log)
         detections = run_all_rules(db, saved_log)
         if detections:
-            # One event maps to one incident and the strongest matching rule.
-            detection = max(detections, key=lambda candidate: candidate["score"])
-            db_detection = Detection(
-                event_id=saved_log.id,
-                ip=saved_log.ip,
-                **detection,
-            )
-            db.add(db_detection)
-            db.flush()
-            incident_code = f"inc_{saved_log.id}"
-            db.add(
-                Incident(
-                    code=incident_code,
+            saved_detections = []
+            for detection_data in detections:
+                db_detection = Detection(
                     event_id=saved_log.id,
-                    detection_id=db_detection.id,
-                    status="new",
+                    ip=saved_log.ip,
+                    **detection_data,
                 )
+                db.add(db_detection)
+                db.flush()
+                saved_detections.append(db_detection)
+                # Repeated detections for this event update the same incident;
+                # the service keeps the highest score and its severity.
+                create_incident_from_detection(db, db_detection)
+
+            detection = max(
+                saved_detections,
+                key=lambda item: (item.score, SEVERITY_RANK.get(item.severity, 0)),
             )
             db.commit()
             background_tasks.add_task(
@@ -50,10 +51,10 @@ def create_logs(
                 {
                     "event_id": str(saved_log.id),
                     "ip": saved_log.ip,
-                    "attack_type": detection["attack_type"],
-                    "severity": detection["severity"],
-                    "score": detection["score"],
-                    "reason": detection["reason"],
+                    "attack_type": detection.attack_type,
+                    "severity": detection.severity,
+                    "score": detection.score,
+                    "reason": detection.reason,
                 },
             )
         saved_logs.append(saved_log)

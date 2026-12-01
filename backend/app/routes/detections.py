@@ -31,7 +31,7 @@ def read_detections(
     if ip is not None:
         query = query.filter(Detection.ip == ip)
     if incident_id is not None:
-        query = query.join(Incident, Incident.detection_id == Detection.id).filter(Incident.code == incident_id)
+        query = query.join(Incident, Incident.event_id == Detection.event_id).filter(Incident.code == incident_id)
     return query.order_by(Detection.id.desc()).limit(limit).all()
 
 
@@ -78,7 +78,10 @@ def seed_detections(
                 code=incident_code,
                 event_id=event.id,
                 detection_id=detection.id,
-                status="new",
+                ip=event.ip,
+                attack_type=attack_type,
+                severity=severity,
+                score=score,
             )
         )
         detection_ids.append(detection.id)
@@ -103,7 +106,7 @@ def read_detection(detection_id: str, db: Session = Depends(get_db)) -> Detectio
     """Return one detection by its database ID or its incident code."""
     query = db.query(Detection)
     if detection_id.startswith("inc_"):
-        query = query.join(Incident, Incident.detection_id == Detection.id).filter(Incident.code == detection_id)
+        query = query.join(Incident, Incident.event_id == Detection.event_id).filter(Incident.code == detection_id)
     elif detection_id.isdigit():
         query = query.filter(Detection.id == int(detection_id))
     else:
