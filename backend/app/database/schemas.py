@@ -22,6 +22,8 @@ class LogEventOut(LogEventIn):
     """Log event fields returned by the API."""
 
     id: int
+    blocked: bool = False
+    rate_limited: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 

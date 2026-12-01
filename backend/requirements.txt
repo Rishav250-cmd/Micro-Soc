@@ -4,6 +4,7 @@ sqlalchemy
 pydantic
 mcp>=2.0
 httpx
+requests
 langgraph
 langchain-google-genai
 python-dotenv

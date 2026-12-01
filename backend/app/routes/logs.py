@@ -4,11 +4,11 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database.db import get_db
-from app.database.models import Detection
+from app.database.models import BlockedIP, Detection, RateLimitedIP
 from app.database.schemas import LogEventIn, LogEventOut
 from app.detection.rules import run_all_rules
 from app.services.log_service import get_logs, save_log
-from app.services.agent_service import run_response_agent
+from app.services.agent_runner import run_agent_for_detection
 from app.services.incident_service import SEVERITY_RANK, create_incident_from_detection
 
 router = APIRouter()
@@ -24,7 +24,27 @@ def create_logs(
     events = log_or_logs if isinstance(log_or_logs, list) else [log_or_logs]
     saved_logs = []
     for log in events:
+        blocked = (
+            db.query(BlockedIP.id)
+            .filter(BlockedIP.ip == log.ip, BlockedIP.active.is_(True))
+            .first()
+            is not None
+        )
+        rate_limited = (
+            db.query(RateLimitedIP.id)
+            .filter(RateLimitedIP.ip == log.ip, RateLimitedIP.active.is_(True))
+            .first()
+            is not None
+        )
         saved_log = save_log(db, log)
+        saved_log.blocked = blocked
+        saved_log.rate_limited = rate_limited
+        if blocked or rate_limited:
+            db.commit()
+            db.refresh(saved_log)
+        if blocked:
+            saved_logs.append(saved_log)
+            continue
         detections = run_all_rules(db, saved_log)
         if detections:
             saved_detections = []
@@ -47,7 +67,7 @@ def create_logs(
             )
             db.commit()
             background_tasks.add_task(
-                run_response_agent,
+                run_agent_for_detection,
                 {
                     "event_id": str(saved_log.id),
                     "ip": saved_log.ip,

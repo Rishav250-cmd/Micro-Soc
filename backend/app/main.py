@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app.database import models
-from app.database.db import Base, engine
+from app.database.db import Base, engine, ensure_log_status_columns
 from app.routes import approvals, detections, incidents, logs
 from app.routes import mcp_tools
 from app.database.db import get_db
@@ -19,6 +19,7 @@ from app.mcp_server import mcp
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_log_status_columns()
     async with mcp.session_manager.run():
         yield
 

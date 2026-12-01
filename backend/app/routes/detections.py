@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database.db import get_db
 from app.database.models import Detection, Incident, LogEvent
 from app.database.schemas import DetectionOut
-from app.services.agent_service import run_response_agent
+from app.services.agent_runner import run_agent_for_detection
 
 router = APIRouter()
 
@@ -86,7 +86,7 @@ def seed_detections(
         )
         detection_ids.append(detection.id)
         background_tasks.add_task(
-            run_response_agent,
+            run_agent_for_detection,
             {
                 "event_id": str(event.id),
                 "ip": event.ip,

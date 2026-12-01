@@ -21,6 +21,8 @@ class LogEvent(Base):
     status = Column(Integer, nullable=False)
     payload = Column(Text, nullable=False)
     label = Column(String, nullable=True)
+    blocked = Column(Boolean, nullable=False, default=False)
+    rate_limited = Column(Boolean, nullable=False, default=False)
 
     detections = relationship("Detection", back_populates="event")
     incident = relationship("Incident", back_populates="event", uselist=False)
