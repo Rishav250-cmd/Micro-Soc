@@ -1,4 +1,14 @@
-"""Plain Python implementations of the MicroSOC response tools."""
+"""Plain Python implementations of the MicroSOC response tools.
+
+Tools and inputs:
+- ``block_ip(db, ip, reason, incident_code)``
+- ``rate_limit_ip(db, ip, reason, incident_code, limit_per_minute=10)``
+- ``send_alert(db, incident_code, message, severity)``
+- ``generate_report(db, incident_code)`` (backend use only)
+
+Each function returns a ``ToolResult`` with ``status``, ``message``, ``data``,
+``tool``, ``simulated`` and ``details``. Status is ``success`` or ``failed``.
+"""
 
 import ipaddress
 from pathlib import Path

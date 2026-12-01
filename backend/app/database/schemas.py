@@ -80,6 +80,12 @@ class ToolRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class IncidentCodeRequest(BaseModel):
+    incident_id: str
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class ToolResult(BaseModel):
     """Common result shape returned by both HTTP and MCP tools."""
 

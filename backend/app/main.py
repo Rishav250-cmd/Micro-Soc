@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import models
 from app.database.db import Base, engine
 from app.routes import approvals, detections, incidents, logs
-from app.routes import tool_routes
+from app.routes import mcp_tools
 from app.database.db import get_db
 from app.database.models import BlockedIP
 from app.services.tool_service import generate_report
@@ -35,7 +35,7 @@ app.include_router(logs.router, prefix="/logs", tags=["logs"])
 app.include_router(detections.router, prefix="/detections", tags=["detections"])
 app.include_router(incidents.router, prefix="/incidents", tags=["incidents"])
 app.include_router(approvals.router, prefix="/approvals", tags=["approvals"])
-app.include_router(tool_routes.router, prefix="/mcp/tools", tags=["tools"])
+app.include_router(mcp_tools.router, prefix="/mcp/tools", tags=["tools"])
 app.mount("/mcp/sdk", mcp.streamable_http_app(streamable_http_path="/"))
 
 

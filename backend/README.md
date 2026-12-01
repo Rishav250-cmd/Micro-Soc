@@ -31,6 +31,7 @@ The API is available at `http://127.0.0.1:8000`. The SQLite database file `micro
 | `POST` | `/mcp/tools/alert` | Response agent HTTP action endpoint. |
 | `POST` | `/mcp/tools/rate_limit` | Apply the configured rate limit (10 requests/minute by default). |
 | `POST` | `/mcp/tools/block_ip` | Block an IP after the response agent is approved. |
+| `POST` | `/mcp/tools/report` | Generate an incident report for backend use. |
 | `POST` | `/mcp/sdk/` | MCP SDK Streamable HTTP endpoint exposing the same three actions. |
 | `GET` | `/report` | Generate the backend-only incident report. |
 | `GET` | `/blocked-ips` | List IPs blocked by approved actions. |
@@ -45,6 +46,22 @@ Tool requests contain `incident_id`, `ip`, `attack_type`, `severity`, and
 `reason`. Tool responses include `status`, `message`, `data`, `tool`,
 `simulated`, and `details`; business failures return HTTP 200 with
 `status: "failed"`.
+
+The tool routes are also listed in `/docs` and use the API's CORS middleware.
+
+## Standalone MCP server
+
+Run the SDK server from this directory with:
+
+```bash
+python -m app.mcp.server
+```
+
+It registers `send_alert(incident_code, message, severity)`,
+`rate_limit_ip(ip, reason, incident_code, limit_per_minute=10)`,
+`block_ip(ip, reason, incident_code)`, and the backend-only
+`generate_report(incident_code)`. Successful and failed results share the
+shape `status`, `message`, `data`, `tool`, `simulated`, and `details`.
 
 ## Examples
 
