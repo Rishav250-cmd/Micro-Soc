@@ -1,6 +1,7 @@
 """Pydantic schemas for API input and output."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -36,5 +37,34 @@ class DetectionOut(BaseModel):
     score: float
     reason: str
     created_at: datetime
+    incident_code: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ToolRequest(BaseModel):
+    incident_id: str
+    ip: str
+    attack_type: str
+    severity: str
+    reason: str
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class ToolResult(BaseModel):
+    """Common result shape returned by both HTTP and MCP tools."""
+
+    status: str
+    message: str
+    data: dict
+    tool: str
+    simulated: bool = False
+    details: str
+
+
+class ApprovalRequest(BaseModel):
+    decision: Literal["approved", "rejected"]
+    reviewer: str = "soc_analyst"
+
+    model_config = ConfigDict(extra="forbid")

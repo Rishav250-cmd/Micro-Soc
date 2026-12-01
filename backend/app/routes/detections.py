@@ -2,12 +2,13 @@
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database.db import get_db
-from app.database.models import Detection, LogEvent
+from app.database.models import Detection, Incident, LogEvent
 from app.database.schemas import DetectionOut
+from app.services.agent_service import run_response_agent
 
 router = APIRouter()
 
@@ -17,6 +18,7 @@ def read_detections(
     attack_type: str | None = None,
     severity: str | None = None,
     ip: str | None = None,
+    incident_id: str | None = None,
     limit: int = Query(default=100, ge=1),
     db: Session = Depends(get_db),
 ) -> list[DetectionOut]:
@@ -28,11 +30,16 @@ def read_detections(
         query = query.filter(Detection.severity == severity)
     if ip is not None:
         query = query.filter(Detection.ip == ip)
+    if incident_id is not None:
+        query = query.join(Incident, Incident.detection_id == Detection.id).filter(Incident.code == incident_id)
     return query.order_by(Detection.id.desc()).limit(limit).all()
 
 
 @router.post("/seed", response_model=dict[str, list[int]])
-def seed_detections(db: Session = Depends(get_db)) -> dict[str, list[int]]:
+def seed_detections(
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict[str, list[int]]:
     """Insert five sample detections for early dashboard development."""
     samples = [
         ("sql_injection", "high", 0.91, "The pattern ' OR 1=1 was found in the URL or payload."),
@@ -65,16 +72,43 @@ def seed_detections(db: Session = Depends(get_db)) -> dict[str, list[int]]:
         )
         db.add(detection)
         db.flush()
+        incident_code = f"inc_{event.id}"
+        db.add(
+            Incident(
+                code=incident_code,
+                event_id=event.id,
+                detection_id=detection.id,
+                status="new",
+            )
+        )
         detection_ids.append(detection.id)
+        background_tasks.add_task(
+            run_response_agent,
+            {
+                "event_id": str(event.id),
+                "ip": event.ip,
+                "attack_type": attack_type,
+                "severity": severity,
+                "score": score,
+                "reason": detection.reason,
+            },
+        )
 
     db.commit()
     return {"ids": detection_ids}
 
 
 @router.get("/{detection_id}", response_model=DetectionOut)
-def read_detection(detection_id: int, db: Session = Depends(get_db)) -> DetectionOut:
-    """Return one detection by its ID."""
-    detection = db.query(Detection).filter(Detection.id == detection_id).first()
+def read_detection(detection_id: str, db: Session = Depends(get_db)) -> DetectionOut:
+    """Return one detection by its database ID or its incident code."""
+    query = db.query(Detection)
+    if detection_id.startswith("inc_"):
+        query = query.join(Incident, Incident.detection_id == Detection.id).filter(Incident.code == detection_id)
+    elif detection_id.isdigit():
+        query = query.filter(Detection.id == int(detection_id))
+    else:
+        raise HTTPException(status_code=404, detail="Detection not found")
+    detection = query.first()
     if detection is None:
         raise HTTPException(status_code=404, detail="Detection not found")
     return detection
