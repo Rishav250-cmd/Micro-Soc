@@ -3,6 +3,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.config import AGENT_MAX_RUNS, AUTO_RUN_AGENT
 from app.database.db import get_db
 from app.database.models import BlockedIP, Detection, RateLimitedIP
 from app.database.schemas import LogEventIn, LogEventOut
@@ -23,6 +24,7 @@ def create_logs(
     """Save one log event or a list of events and return their IDs."""
     events = log_or_logs if isinstance(log_or_logs, list) else [log_or_logs]
     saved_logs = []
+    agent_runs_scheduled = 0
     for log in events:
         blocked = (
             db.query(BlockedIP.id)
@@ -48,6 +50,7 @@ def create_logs(
         detections = run_all_rules(db, saved_log)
         if detections:
             saved_detections = []
+            incident = None
             for detection_data in detections:
                 db_detection = Detection(
                     event_id=saved_log.id,
@@ -59,24 +62,23 @@ def create_logs(
                 saved_detections.append(db_detection)
                 # Repeated detections for this event update the same incident;
                 # the service keeps the highest score and its severity.
-                create_incident_from_detection(db, db_detection)
+                incident = create_incident_from_detection(db, db_detection)
 
             detection = max(
                 saved_detections,
                 key=lambda item: (item.score, SEVERITY_RANK.get(item.severity, 0)),
             )
             db.commit()
-            background_tasks.add_task(
-                run_agent_for_detection,
-                {
-                    "event_id": str(saved_log.id),
-                    "ip": saved_log.ip,
-                    "attack_type": detection.attack_type,
-                    "severity": detection.severity,
-                    "score": detection.score,
-                    "reason": detection.reason,
-                },
-            )
+            if (
+                AUTO_RUN_AGENT
+                and agent_runs_scheduled < AGENT_MAX_RUNS
+                and incident is not None
+                and incident.status == "open"
+                and not incident.agent_started
+                and incident.action_result is None
+            ):
+                background_tasks.add_task(run_agent_for_detection, incident.detection_id)
+                agent_runs_scheduled += 1
         saved_logs.append(saved_log)
     return {"ids": [log.id for log in saved_logs]}
 

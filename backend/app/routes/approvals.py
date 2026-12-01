@@ -7,7 +7,6 @@ from app.agent_bridge import ensure_repository_root_on_path
 from app.database.db import get_db
 from app.database.models import Incident
 from app.database.schemas import ApprovalRequest
-from app.routes.incidents import incident_view
 from app.services.incident_service import add_action_log
 
 router = APIRouter()
@@ -59,15 +58,27 @@ def decide_approval(
         from response_agent.agent import submit_approval
 
         result = submit_approval(incident_code, body.decision)
-        action_result = result.get("action_result") or {}
-        if action_result.get("status") == "failed":
+        approval_status = result.get("approval_status", body.decision)
+        action_result = result.get("action_result")
+        incident.approval = approval_status
+        incident.action_result = action_result
+        if isinstance(action_result, dict) and action_result.get("status") == "failed":
             incident.status = "failed"
+        elif approval_status == "rejected":
+            incident.status = "closed"
+        elif approval_status == "approved" and isinstance(action_result, dict) and action_result.get("status") == "success":
+            incident.status = "executed"
         else:
-            incident.status = "executed" if body.decision == "approved" else "closed"
+            incident.status = "failed"
         db.commit()
         return {
+            "status": (
+                "failed"
+                if isinstance(action_result, dict) and action_result.get("status") == "failed"
+                else "success"
+            ),
             "incident_id": incident_code,
-            "approval_status": body.decision,
+            "approval_status": approval_status,
             "reviewer": body.reviewer,
             "result": result,
         }

@@ -37,6 +37,7 @@ def incident_view(incident: Incident, include_action_logs: bool = False, db: Ses
         "action_reason": incident.action_reason,
         "approval": incident.approval,
         "verified": incident.verified,
+        "action_result": incident.action_result,
         "created_at": incident.created_at,
         "updated_at": incident.updated_at,
     }

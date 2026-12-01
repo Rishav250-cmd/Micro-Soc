@@ -1,25 +1,32 @@
 """FastAPI application entry point for the MicroSOC backend."""
 
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app.database import models
-from app.database.db import Base, engine, ensure_log_status_columns
-from app.routes import approvals, detections, incidents, logs
+from app.config import GOOGLE_API_KEY
+from app.database.db import Base, engine, ensure_incident_agent_columns, ensure_log_status_columns
+from app.routes import agent, approvals, detections, incidents, logs
 from app.routes import mcp_tools
 from app.database.db import get_db
 from app.database.models import BlockedIP
 from app.services.tool_service import generate_report
 from app.mcp_server import mcp
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if not GOOGLE_API_KEY:
+        logger.warning("GOOGLE_API_KEY is missing; response-agent runs will fail until it is configured.")
     Base.metadata.create_all(bind=engine)
     ensure_log_status_columns()
+    ensure_incident_agent_columns()
     async with mcp.session_manager.run():
         yield
 
@@ -36,6 +43,7 @@ app.include_router(logs.router, prefix="/logs", tags=["logs"])
 app.include_router(detections.router, prefix="/detections", tags=["detections"])
 app.include_router(incidents.router, prefix="/incidents", tags=["incidents"])
 app.include_router(approvals.router, prefix="/approvals", tags=["approvals"])
+app.include_router(agent.router, prefix="/agent", tags=["agent"])
 app.include_router(mcp_tools.router, prefix="/mcp/tools", tags=["tools"])
 app.mount("/mcp/sdk", mcp.streamable_http_app(streamable_http_path="/"))
 

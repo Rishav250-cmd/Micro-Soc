@@ -5,6 +5,7 @@ from datetime import datetime
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.config import AGENT_MAX_RUNS, AUTO_RUN_AGENT
 from app.database.db import get_db
 from app.database.models import Detection, Incident, LogEvent
 from app.database.schemas import DetectionOut
@@ -49,6 +50,7 @@ def seed_detections(
         ("sql_injection", "critical", 0.99, "The pattern 'DROP TABLE' was found in the URL or payload."),
     ]
     detection_ids = []
+    agent_runs_scheduled = 0
 
     for index, (attack_type, severity, score, reason) in enumerate(samples, start=1):
         event = LogEvent(
@@ -85,17 +87,9 @@ def seed_detections(
             )
         )
         detection_ids.append(detection.id)
-        background_tasks.add_task(
-            run_agent_for_detection,
-            {
-                "event_id": str(event.id),
-                "ip": event.ip,
-                "attack_type": attack_type,
-                "severity": severity,
-                "score": score,
-                "reason": detection.reason,
-            },
-        )
+        if AUTO_RUN_AGENT and agent_runs_scheduled < AGENT_MAX_RUNS:
+            background_tasks.add_task(run_agent_for_detection, detection.id)
+            agent_runs_scheduled += 1
 
     db.commit()
     return {"ids": detection_ids}

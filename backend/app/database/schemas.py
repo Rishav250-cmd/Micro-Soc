@@ -58,6 +58,7 @@ class IncidentOut(BaseModel):
     approval: Literal["not_required", "pending", "approved", "rejected"]
     status: Literal["open", "pending_approval", "executed", "failed", "closed"]
     verified: Literal["yes", "no"] = "no"
+    action_result: dict | None = None
     created_at: datetime
     updated_at: datetime
 

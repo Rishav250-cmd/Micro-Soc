@@ -13,6 +13,8 @@ pip install -r requirements.txt
 export USE_MOCK_MCP=false
 export MCP_SERVER_URL=http://localhost:8000/mcp/tools
 export GOOGLE_API_KEY=your-google-api-key
+export AUTO_RUN_AGENT=true
+export AGENT_MAX_RUNS=20
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -31,6 +33,7 @@ The API docs are at [http://localhost:8000/docs](http://localhost:8000/docs). CO
 | `POST` | `/incidents/seed` | Create five dashboard examples. |
 | `GET` | `/approvals/pending` | List incidents waiting for an analyst. |
 | `POST` | `/approvals/{incident_code}` | Approve or reject and resume the response agent. |
+| `POST` | `/agent/run/{incident_code}` | Run the response agent manually for an open incident. |
 | `POST` | `/mcp/tools/alert` | Send an alert through the response tool. |
 | `POST` | `/mcp/tools/rate_limit` | Apply the configured 10 requests/minute limit. |
 | `POST` | `/mcp/tools/block_ip` | Store or reactivate a blocked IP. |
@@ -77,6 +80,8 @@ Approval requests use:
 `decision` must be `approved` or `rejected`; `reviewer` defaults to `soc_analyst`. Approved blocks create a `BlockedIP` row. Rejected incidents close without blocking the IP.
 
 The backend-only report route takes `{"incident_id":"inc_12"}`. It is not called by Vaibhav's agent.
+
+`AUTO_RUN_AGENT` defaults to `true`. `AGENT_MAX_RUNS` defaults to `20` and caps auto-runs in a single bulk request. Remaining incidents stay open and can be started with `POST /agent/run/{incident_code}`. The backend loads the project `.env` at startup and logs a warning when `GOOGLE_API_KEY` is missing.
 
 ## Standalone MCP server
 

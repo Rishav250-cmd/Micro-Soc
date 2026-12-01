@@ -32,6 +32,21 @@ def ensure_log_status_columns() -> None:
             )
 
 
+def ensure_incident_agent_columns() -> None:
+    """Add agent execution fields to existing SQLite databases."""
+    inspector = inspect(engine)
+    if "incidents" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("incidents")}
+    with engine.begin() as connection:
+        if "action_result" not in columns:
+            connection.exec_driver_sql("ALTER TABLE incidents ADD COLUMN action_result JSON")
+        if "agent_started" not in columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE incidents ADD COLUMN agent_started BOOLEAN NOT NULL DEFAULT 0"
+            )
+
+
 def get_db():
     """Provide a database session and close it after the request."""
     db = SessionLocal()

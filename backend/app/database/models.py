@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import relationship
 
 from app.database.db import Base
@@ -67,6 +67,8 @@ class Incident(Base):
     approval = Column(String, nullable=False, default="not_required")
     status = Column(String, nullable=False, default="open")
     verified = Column(String, nullable=False, default="no")
+    action_result = Column(JSON, nullable=True)
+    agent_started = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
