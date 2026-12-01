@@ -1,5 +1,5 @@
 import json
-from response_agent.agent import process_detection
+from response_agent.agent import process_detection, submit_approval
 
 FAKE_DETECTIONS = [
     {
@@ -45,18 +45,79 @@ FAKE_DETECTIONS = [
 ]
 
 
-def run_tests():
+def test_day1_recommendations():
+    print("\n================ DAY 1 TESTS ================")
     for det in FAKE_DETECTIONS:
         result = process_detection(det)
-        print(f"\n--- {det['event_id']} ({det['attack_type']}) ---")
-        print(json.dumps(result, indent=2))
+        rec = result["recommendation"]
 
-        assert result["incident_id"] == f"inc_{det['event_id']}"
-        assert result["action"] in {"alert", "rate_limit", "block_ip"}
-        assert isinstance(result["needs_approval"], bool)
-        if result["action"] == "block_ip":
-            assert result["needs_approval"] is True
+        print(f"\n--- {det['event_id']} ({det['attack_type']}) ---")
+        print(json.dumps(rec, indent=2))
+
+        assert rec["incident_id"] == f"inc_{det['event_id']}"
+        assert rec["action"] in {"alert", "rate_limit", "block_ip"}
+        assert isinstance(rec["needs_approval"], bool)
+        if rec["action"] == "block_ip":
+            assert rec["needs_approval"] is True
+
+
+def test_day2_flows():
+    print("\n================ DAY 2 TESTS ================")
+
+    # 1. Low-severity -> should auto-execute without pausing
+    low_det = {
+        "event_id": "evt_201",
+        "ip": "198.51.100.8",
+        "attack_type": "Abnormal Traffic",
+        "severity": "low",
+        "score": 0.35,
+        "reason": "Unusual User-Agent header",
+    }
+    res1 = process_detection(low_det)
+    print("\n--- FLOW 1: Auto-Execute (Low Severity) ---")
+    print(json.dumps(res1, indent=2))
+    assert res1["paused_for_approval"] is False
+    assert res1["action_result"]["status"] == "success"
+
+    # 2. Critical SQLi -> should pause, then execute after approval
+    sqli_det = {
+        "event_id": "evt_202",
+        "ip": "192.168.1.50",
+        "attack_type": "SQL Injection",
+        "severity": "critical",
+        "score": 0.96,
+        "reason": "UNION SELECT payload in /login",
+    }
+    res2_paused = process_detection(sqli_det)
+    print("\n--- FLOW 2A: Paused for Approval (SQLi) ---")
+    print(json.dumps(res2_paused, indent=2))
+    assert res2_paused["paused_for_approval"] is True
+    assert res2_paused["action_result"] is None
+
+    res2_approved = submit_approval(res2_paused["incident_id"], "approved")
+    print("\n--- FLOW 2B: Resumed after Approval ---")
+    print(json.dumps(res2_approved, indent=2))
+    assert res2_approved["approval_status"] == "approved"
+    assert res2_approved["action_result"]["status"] == "success"
+
+    # 3. High XSS -> pause, then reject
+    xss_det = {
+        "event_id": "evt_203",
+        "ip": "172.16.0.9",
+        "attack_type": "XSS",
+        "severity": "high",
+        "score": 0.92,
+        "reason": "<script>alert(1)</script> in /search",
+    }
+    res3_paused = process_detection(xss_det)
+    res3_rejected = submit_approval(res3_paused["incident_id"], "rejected")
+    print("\n--- FLOW 3: Resumed after Rejection ---")
+    print(json.dumps(res3_rejected, indent=2))
+    assert res3_rejected["approval_status"] == "rejected"
+    assert res3_rejected["action_result"]["status"] == "skipped"
 
 
 if __name__ == "__main__":
-    run_tests()
+    test_day1_recommendations()
+    test_day2_flows()
+    print("\nAll Day 1 and Day 2 tests passed!")
