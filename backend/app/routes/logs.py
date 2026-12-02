@@ -1,18 +1,52 @@
 """Routes for network logs."""
 
+import logging
+
+import requests
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.config import AGENT_MAX_RUNS, AUTO_RUN_AGENT
+from app.config import AGENT_MAX_RUNS, AUTO_RUN_AGENT, ML_API_TIMEOUT_SECONDS, ML_API_URL
 from app.database.db import get_db
 from app.database.models import BlockedIP, Detection, RateLimitedIP
 from app.database.schemas import LogEventIn, LogEventOut
-from app.detection.rules import run_all_rules
 from app.services.log_service import get_logs, save_log
 from app.services.agent_runner import run_agent_for_detection
 from app.services.incident_service import SEVERITY_RANK, create_incident_from_detection
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+def _predict_with_varish_ml(log: LogEventIn) -> dict | None:
+    """Use Varish's ML service and its rules; never fall back to backend rules."""
+    response = requests.post(
+        f"{ML_API_URL}/predict",
+        params={"use_rules": "true"},
+        json=log.model_dump(mode="json"),
+        timeout=ML_API_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    result = response.json()
+    if not isinstance(result, dict):
+        raise ValueError("ML service returned a non-object prediction")
+
+    attack_type = result.get("attack_type")
+    if not isinstance(attack_type, str):
+        raise ValueError("ML service response is missing attack_type")
+    if attack_type == "normal" or result.get("suppressed", False):
+        return None
+
+    score = result.get("score")
+    if not isinstance(score, (int, float)) or not 0.0 <= score <= 1.0:
+        raise ValueError("ML service returned an invalid score")
+
+    return {
+        "attack_type": attack_type,
+        "severity": result["severity"],
+        "score": score,
+        "reason": result["reason"],
+    }
 
 
 @router.post("", response_model=dict[str, list[int]])
@@ -47,7 +81,15 @@ def create_logs(
         if blocked:
             saved_logs.append(saved_log)
             continue
-        detections = run_all_rules(db, saved_log)
+        try:
+            ml_detection = _predict_with_varish_ml(log)
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            # Preserve log intake during an ML outage. Do not run the backend's
+            # separate rules as a fallback.
+            logger.warning("Varish ML prediction failed for log %s: %s", saved_log.id, exc)
+            ml_detection = None
+
+        detections = [ml_detection] if ml_detection is not None else []
         if detections:
             saved_detections = []
             incident = None

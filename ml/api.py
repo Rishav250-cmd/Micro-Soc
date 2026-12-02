@@ -9,7 +9,7 @@ from ml.detector import MicroSOCDetector
 detector = None
 
 FEEDBACK_FILE = "ml/feedback_logs.csv"
-VALID_LABELS = {"normal", "sqli", "xss", "brute_force", "traffic_spike"}
+VALID_LABELS = {"normal", "sql_injection", "xss", "brute_force", "traffic_spike"}
 
 
 @asynccontextmanager

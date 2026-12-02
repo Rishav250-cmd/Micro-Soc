@@ -26,6 +26,10 @@ def load_feedback_sequences(scaler, classes, steps, n_features):
     with open(FEEDBACK_FILE, "r", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             label = row["true_label"].strip()
+            # Feedback uses the public API label; existing CSV rows may still
+            # contain the model artifact's older internal class name.
+            if label == "sql_injection":
+                label = "sqli"
             if label not in class_to_idx:
                 continue
 

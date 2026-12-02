@@ -37,7 +37,7 @@ sqli = post_log({
     "payload": "admin' OR 1=1--",
 })
 print("3. SQLi:", sqli)
-assert sqli["attack_type"] == "sqli"
+assert sqli["attack_type"] == "sql_injection"
 
 # 4. XSS (Rule fast-path)
 xss = post_log({

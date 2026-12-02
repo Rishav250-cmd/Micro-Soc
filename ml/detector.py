@@ -9,11 +9,21 @@ from ml.rules import RuleEngine
 
 SEVERITY={
     'normal':'none',
-    'sqli':'high',
+    'sql_injection':'high',
     'xss':'high',
     'brute_force':'medium',
     'traffic_spike':'medium'
 }
+
+
+def _api_label(label):
+    """Translate the model's legacy class name to the public API name."""
+    return "sql_injection" if str(label) == "sqli" else str(label)
+
+
+def _model_label(label):
+    """Translate the public SQL injection name for legacy model artifacts."""
+    return "sqli" if str(label) == "sql_injection" else str(label)
 
 CONF_THRESHOLD=0.65
 COOLDOWN_SEC=10.0
@@ -76,7 +86,8 @@ class MicroSOCDetector:
 
     def _record_metrics(self,attack_type,source,latency_ms):
         self.total_logs+=1
-        self.by_class[attack_type]=self.by_class.get(attack_type,0)+1
+        model_label = _model_label(attack_type)
+        self.by_class[model_label]=self.by_class.get(model_label,0)+1
         self.by_source[source]+=1
         self.total_latency_ms+=latency_ms
 
@@ -84,7 +95,7 @@ class MicroSOCDetector:
         avg_ms=(self.total_latency_ms/self.total_logs) if self.total_logs else 0.0
         return {
             "total_logs_scanned":self.total_logs,
-            "detections_by_class":self.by_class,
+            "detections_by_class":{_api_label(label): count for label, count in self.by_class.items()},
             "detections_by_source":self.by_source,
             "downgraded_false_positives":self.downgraded_fp,
             "suppressed_alerts":self.suppressed_alerts,
@@ -104,7 +115,7 @@ class MicroSOCDetector:
                 suppressed=self._check_cooldown(ip,rule_type,ts)
                 latency_ms=(time.perf_counter()-t0)*1000
                 self._record_metrics(rule_type,"rule",latency_ms)
-                prob_map={str(c):(round(rule_conf,4) if str(c)==rule_type else 0.0) for c in self.classes}
+                prob_map={_api_label(c):(round(rule_conf,4) if _api_label(c)==rule_type else 0.0) for c in self.classes}
                 return {
                     "attack_type":rule_type,
                     "raw_attack_type":rule_type,
@@ -120,10 +131,10 @@ class MicroSOCDetector:
         x=self._build_window(ip)
         probs=self.model(x,training=False).numpy()[0]
         idx=int(np.argmax(probs))
-        label=str(self.classes[idx])
+        label=_api_label(self.classes[idx])
         conf=float(probs[idx])
 
-        prob_map={str(c):round(float(p),4) for c,p in zip(self.classes,probs)}
+        prob_map={_api_label(c):round(float(p),4) for c,p in zip(self.classes,probs)}
         score=round(1.0-prob_map.get("normal",0.0),4)
         raw_label=label
         if label!="normal" and conf<CONF_THRESHOLD:
@@ -165,10 +176,10 @@ class MicroSOCDetector:
         x=np.array([win],dtype=np.float32)
         probs=self.model(x,training=False).numpy()[0]
         idx=int(np.argmax(probs))
-        label=str(self.classes[idx])
+        label=_api_label(self.classes[idx])
         conf=float(probs[idx])
 
-        prob_map={str(c): round(float(p),4) for c,p in zip(self.classes,probs)}
+        prob_map={_api_label(c): round(float(p),4) for c,p in zip(self.classes,probs)}
         score=round(1.0-prob_map.get("normal",0.0),4)
         raw_label=label
         if label != "normal" and conf < CONF_THRESHOLD:

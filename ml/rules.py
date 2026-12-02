@@ -19,7 +19,7 @@ class RuleEngine:
 
         for pat in sqli_patterns:
             if pat in text:
-                return "sqli",0.96,f"matched sqli pattern: {pat}"
+                return "sql_injection",0.96,f"matched sql_injection pattern: {pat}"
 
 
         for pat in xss_patterns:
