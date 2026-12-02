@@ -29,4 +29,4 @@ class InvestigationOut(BaseModel):
     explanation: str
     evidence: list[str]
     recommended_focus: str
-    source: Literal["rules", "llm"] = "rules"
+    source: Literal["rules", "llm", "error"] = "rules"
