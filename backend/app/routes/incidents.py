@@ -38,6 +38,7 @@ def incident_view(incident: Incident, include_action_logs: bool = False, db: Ses
         "approval": incident.approval,
         "verified": incident.verified,
         "action_result": incident.action_result,
+        "source": incident.source,
         "created_at": incident.created_at,
         "updated_at": incident.updated_at,
     }
@@ -98,11 +99,11 @@ def incident_stats(db: Session = Depends(get_db)) -> dict:
 def seed_incidents(db: Session = Depends(get_db)) -> dict:
     """Create five fake incidents for Trisha's dashboard."""
     samples = [
-        ("sql_injection", "high", 0.91, "SQL injection pattern matched."),
+        ("sqli", "high", 0.91, "SQL injection pattern matched."),
         ("xss", "high", 0.95, "Script tag pattern matched."),
         ("brute_force", "high", 0.90, "Repeated login failures detected."),
         ("traffic_spike", "medium", 0.82, "Request volume exceeded the threshold."),
-        ("sql_injection", "critical", 0.99, "DROP TABLE pattern matched."),
+        ("sqli", "critical", 0.99, "DROP TABLE pattern matched."),
     ]
     created = []
     for index, (attack_type, severity, score, reason) in enumerate(samples, start=1):

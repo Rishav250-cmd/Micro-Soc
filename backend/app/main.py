@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 
 from app.database import models
 from app.config import GOOGLE_API_KEY
-from app.database.db import Base, engine, ensure_incident_agent_columns, ensure_log_status_columns
+from app.database.db import (
+    Base,
+    engine,
+    ensure_detection_source_column,
+    ensure_incident_agent_columns,
+    ensure_log_status_columns,
+)
 from app.routes import agent, approvals, detections, incidents, logs
 from app.routes import mcp_tools
 from app.database.db import get_db
@@ -27,6 +33,7 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_log_status_columns()
     ensure_incident_agent_columns()
+    ensure_detection_source_column()
     async with mcp.session_manager.run():
         yield
 

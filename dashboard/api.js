@@ -1,38 +1,47 @@
-/* Dashboard data access. Fake data is enabled until backend wiring is requested. */
+/* Dashboard data access for fake demos or the live backend. */
 (function (window) {
   "use strict";
 
-  const USE_FAKE_DATA = true;
+  const USE_FAKE_DATA = false;
   const API_BASE_URL = "http://localhost:8000";
+  const fakeDataReady = USE_FAKE_DATA
+    ? new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "fake_data.js";
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+      })
+    : Promise.resolve();
+
+  async function getJson(path) {
+    const response = await fetch(`${API_BASE_URL}${path}`);
+    if (!response.ok) throw new Error(`Request failed (${response.status}): ${path}`);
+    return response.json();
+  }
 
   async function getIncidents() {
-    if (USE_FAKE_DATA) return window.MicroSOCFakeData.incidents;
-
-    // Placeholder for: GET http://localhost:8000/incidents
-    // const response = await fetch(`${API_BASE_URL}/incidents`);
-    // if (!response.ok) throw new Error("Could not load incidents");
-    // return response.json();
-    throw new Error(`Live incidents are not connected yet (${API_BASE_URL}/incidents).`);
+    if (USE_FAKE_DATA) {
+      await fakeDataReady;
+      return window.MicroSOCFakeData.incidents;
+    }
+    return getJson("/incidents");
   }
 
   async function getStats() {
-    if (USE_FAKE_DATA) return window.MicroSOCFakeData.stats;
-
-    // Placeholder for: GET http://localhost:8000/incidents/stats
-    // const response = await fetch(`${API_BASE_URL}/incidents/stats`);
-    // if (!response.ok) throw new Error("Could not load incident stats");
-    // return response.json();
-    throw new Error(`Live stats are not connected yet (${API_BASE_URL}/incidents/stats).`);
+    if (USE_FAKE_DATA) {
+      await fakeDataReady;
+      return window.MicroSOCFakeData.stats;
+    }
+    return getJson("/incidents/stats");
   }
 
   async function getPending() {
-    if (USE_FAKE_DATA) return window.MicroSOCFakeData.pending;
-
-    // Placeholder for: GET http://localhost:8000/approvals/pending
-    // const response = await fetch(`${API_BASE_URL}/approvals/pending`);
-    // if (!response.ok) throw new Error("Could not load pending approvals");
-    // return response.json();
-    throw new Error(`Live approvals are not connected yet (${API_BASE_URL}/approvals/pending).`);
+    if (USE_FAKE_DATA) {
+      await fakeDataReady;
+      return window.MicroSOCFakeData.pending;
+    }
+    return getJson("/approvals/pending");
   }
 
   window.MicroSOCAPI = Object.freeze({

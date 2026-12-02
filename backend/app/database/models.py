@@ -40,6 +40,7 @@ class Detection(Base):
     severity = Column(String, nullable=False)
     score = Column(Float, nullable=False)
     reason = Column(Text, nullable=False)
+    source = Column(String, nullable=False, default="rules")
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     event = relationship("LogEvent", back_populates="detections")
@@ -74,6 +75,10 @@ class Incident(Base):
 
     event = relationship("LogEvent", back_populates="incident")
     detection = relationship("Detection")
+
+    @property
+    def source(self) -> str:
+        return self.detection.source if self.detection is not None else "rules"
 
 
 class BlockedIP(Base):

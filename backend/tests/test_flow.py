@@ -12,8 +12,10 @@ and checks that the live REST tool call created a BlockedIP row.
 
 import time
 import secrets
+import os
 
 import requests
+import pytest
 
 
 BASE = "http://localhost:8000"
@@ -21,6 +23,9 @@ IP = f"203.0.113.{secrets.randbelow(254) + 1}"
 
 
 def test_approved_block_ip_flow() -> None:
+    if os.getenv("RUN_LIVE_FLOW_TESTS", "").strip().lower() not in {"1", "true", "yes"}:
+        pytest.skip("Set RUN_LIVE_FLOW_TESTS=true to run the live backend/agent flow")
+
     response = requests.post(
         f"{BASE}/logs",
         json={

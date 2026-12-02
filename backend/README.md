@@ -89,7 +89,7 @@ curl -X POST http://127.0.0.1:8000/logs \
 The response contains the saved log ID. View detections and filter them:
 
 ```bash
-curl 'http://127.0.0.1:8000/detections?attack_type=sql_injection&limit=10'
+curl 'http://127.0.0.1:8000/detections?attack_type=sqli&limit=10'
 curl 'http://127.0.0.1:8000/detections?severity=critical&ip=192.0.2.10'
 curl http://127.0.0.1:8000/detections/1
 ```

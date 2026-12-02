@@ -38,6 +38,7 @@ class DetectionOut(BaseModel):
     severity: str
     score: float
     reason: str
+    source: str = "rules"
     created_at: datetime
     incident_code: str | None = None
 
@@ -59,6 +60,7 @@ class IncidentOut(BaseModel):
     status: Literal["open", "pending_approval", "executed", "failed", "closed"]
     verified: Literal["yes", "no"] = "no"
     action_result: dict | None = None
+    source: str = "rules"
     created_at: datetime
     updated_at: datetime
 

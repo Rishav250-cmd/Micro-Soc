@@ -20,9 +20,9 @@ order, so the page works from a local file without a development server.
 - `getPending()` returns the backend-style pending approval items with `code`,
   `ip`, `action`, `reason`, and `severity`.
 
-`USE_FAKE_DATA` in `api.js` is `true`. The corresponding real backend endpoints
-are documented as commented placeholders; live requests are not wired yet.
-The planned backend base URL is `http://localhost:8000`.
+`USE_FAKE_DATA` in `api.js` is `false` by default. Live requests use
+`http://localhost:8000` for `/incidents`, `/incidents/stats`, and
+`/approvals/pending`. Set the flag to `true` for the offline demo data.
 
 The six summary counters and both charts use `getStats()`. The attack type bar
 chart and severity doughnut chart read the backend-shaped `by_attack_type` and
@@ -46,7 +46,5 @@ The dashboard is a read-only display. Approval actions are not connected.
 
 ## Day 3 backend connection
 
-When the backend integration is ready, set `USE_FAKE_DATA` to `false` in
-`api.js` and wire the commented GET placeholders to `/incidents`,
-`/incidents/stats`, and `/approvals/pending` at `http://localhost:8000`. The
-fake source in `fake_data.js` can stay available for offline demos.
+The fake source in `fake_data.js` stays available for offline demos. The live
+dashboard reads the `sqli` attack label used by backend incidents.

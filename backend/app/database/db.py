@@ -47,6 +47,19 @@ def ensure_incident_agent_columns() -> None:
             )
 
 
+def ensure_detection_source_column() -> None:
+    """Add detection source metadata to existing SQLite databases."""
+    inspector = inspect(engine)
+    if "detections" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("detections")}
+    if "source" not in columns:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(
+                "ALTER TABLE detections ADD COLUMN source VARCHAR NOT NULL DEFAULT 'rules'"
+            )
+
+
 def get_db():
     """Provide a database session and close it after the request."""
     db = SessionLocal()

@@ -43,11 +43,11 @@ def seed_detections(
 ) -> dict[str, list[int]]:
     """Insert five sample detections for early dashboard development."""
     samples = [
-        ("sql_injection", "high", 0.91, "The pattern ' OR 1=1 was found in the URL or payload."),
+        ("sqli", "high", 0.91, "The pattern ' OR 1=1 was found in the URL or payload."),
         ("xss", "high", 0.95, "The pattern '<script>' was found in the URL or payload."),
         ("brute_force", "high", 0.90, "Repeated failed login requests were observed."),
         ("traffic_spike", "high", 0.90, "A high request count was observed from one IP."),
-        ("sql_injection", "critical", 0.99, "The pattern 'DROP TABLE' was found in the URL or payload."),
+        ("sqli", "critical", 0.99, "The pattern 'DROP TABLE' was found in the URL or payload."),
     ]
     detection_ids = []
     agent_runs_scheduled = 0

@@ -54,6 +54,7 @@
       attack_type: attackType,
       severity,
       score: Number((0.61 + ((index * 17) % 38) / 100).toFixed(2)),
+      source: "rules",
       action,
       action_reason: getActionReason(attackType, action),
       approval,

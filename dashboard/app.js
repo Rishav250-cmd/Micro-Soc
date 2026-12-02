@@ -35,7 +35,7 @@
   };
 
   const LABELS = {
-    sqli: "SQLi",
+    sqli: "SQL injection",
     xss: "XSS",
     brute_force: "Brute force",
     traffic_spike: "Traffic spike",
@@ -133,7 +133,7 @@
     const attacks = stats.by_attack_type || {};
     const severities = stats.by_severity || {};
     const attackLabels = [
-      ["sqli", "SQLi"],
+      ["sqli", "SQL injection"],
       ["xss", "XSS"],
       ["brute_force", "Brute force"],
       ["traffic_spike", "Traffic spike"],

@@ -2,51 +2,152 @@
 
 import logging
 
-import requests
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.config import AGENT_MAX_RUNS, AUTO_RUN_AGENT, ML_API_TIMEOUT_SECONDS, ML_API_URL
-from app.database.db import get_db
-from app.database.models import BlockedIP, Detection, RateLimitedIP
+from app.config import AGENT_MAX_RUNS, AUTO_RUN_AGENT, ML_THRESHOLD
+from app.database.db import SessionLocal, get_db
+from app.database.models import BlockedIP, Detection, Incident, LogEvent, RateLimitedIP
 from app.database.schemas import LogEventIn, LogEventOut
+from app.detection.classifier import get_ml_result
+from app.detection.rules import run_all_rules
 from app.services.log_service import get_logs, save_log
 from app.services.agent_runner import run_agent_for_detection
 from app.services.incident_service import SEVERITY_RANK, create_incident_from_detection
 
 router = APIRouter()
+ML_WINDOW_SIZE = 3
 logger = logging.getLogger(__name__)
 
 
-def _predict_with_varish_ml(log: LogEventIn) -> dict | None:
-    """Use Varish's ML service and its rules; never fall back to backend rules."""
-    response = requests.post(
-        f"{ML_API_URL}/predict",
-        params={"use_rules": "true"},
-        json=log.model_dump(mode="json"),
-        timeout=ML_API_TIMEOUT_SECONDS,
+def _recent_ip_window(db: Session, log: LogEvent) -> list[dict]:
+    """Return the newest three logs for this IP in chronological order."""
+    recent = (
+        db.query(LogEvent)
+        .filter(LogEvent.ip == log.ip)
+        .order_by(LogEvent.time.desc(), LogEvent.id.desc())
+        .limit(ML_WINDOW_SIZE)
+        .all()
     )
-    response.raise_for_status()
-    result = response.json()
-    if not isinstance(result, dict):
-        raise ValueError("ML service returned a non-object prediction")
+    return [
+        {
+            "time": item.time.isoformat(),
+            "ip": item.ip,
+            "method": item.method,
+            "url": item.url,
+            "status": item.status,
+            "payload": item.payload,
+        }
+        for item in reversed(recent)
+    ]
 
-    attack_type = result.get("attack_type")
-    if not isinstance(attack_type, str):
-        raise ValueError("ML service response is missing attack_type")
-    if attack_type == "normal" or result.get("suppressed", False):
-        return None
 
-    score = result.get("score")
-    if not isinstance(score, (int, float)) or not 0.0 <= score <= 1.0:
-        raise ValueError("ML service returned an invalid score")
+def _combine_detections(rule_results: list[dict], ml_result: dict) -> list[dict]:
+    """Keep rule detections and add thresholded LSTM detections; merge duplicates."""
+    combined = []
+    for result in rule_results:
+        combined.append({**result, "source": "rules"})
 
-    return {
-        "attack_type": attack_type,
-        "severity": result["severity"],
-        "score": score,
-        "reason": result["reason"],
-    }
+    if (
+        ml_result.get("available")
+        and ml_result.get("ml_label") != "normal"
+        and ml_result.get("ml_score", 0.0) >= ML_THRESHOLD
+    ):
+        severity_by_label = {
+            "sqli": "high",
+            "xss": "high",
+            "brute_force": "medium",
+            "traffic_spike": "medium",
+        }
+        combined.append({
+            "attack_type": ml_result["ml_label"],
+            "severity": severity_by_label.get(ml_result["ml_label"], "medium"),
+            "score": ml_result["ml_score"],
+            "reason": ml_result.get("reason", "LSTM detected an anomaly"),
+            "source": "lstm",
+        })
+
+    merged = {}
+    for result in combined:
+        attack_type = result["attack_type"]
+        existing = merged.get(attack_type)
+        if existing is None:
+            merged[attack_type] = result
+            continue
+
+        sources = {existing["source"], result["source"]}
+        existing["source"] = "hybrid" if len(sources) > 1 else existing["source"]
+        existing["reason"] = f"{existing['reason']} | {result['reason']}"
+        if result["score"] > existing["score"]:
+            existing["score"] = result["score"]
+        if SEVERITY_RANK.get(result["severity"], 0) > SEVERITY_RANK.get(existing["severity"], 0):
+            existing["severity"] = result["severity"]
+
+    return list(merged.values())
+
+
+def _run_agent_for_event(event_id: int) -> None:
+    """Run the agent against the highest-priority detection saved for an event."""
+    with SessionLocal() as db:
+        incident = db.query(Incident).filter(Incident.event_id == event_id).first()
+        if incident is None:
+            return
+        detection_id = incident.detection_id
+    run_agent_for_detection(detection_id)
+
+
+def _process_ml_log(event_id: int, allow_agent: bool = False) -> None:
+    """Classify a saved log after the intake response has been sent."""
+    run_agent = False
+    try:
+        with SessionLocal() as db:
+            log = db.query(LogEvent).filter(LogEvent.id == event_id).first()
+            if log is None or log.blocked:
+                return
+
+            # get_ml_result applies the configured 2-second HTTP timeout.
+            ml_result = get_ml_result(_recent_ip_window(db, log))
+            ml_detections = _combine_detections([], ml_result)
+            incident = None
+
+            for data in ml_detections:
+                detection = (
+                    db.query(Detection)
+                    .filter(
+                        Detection.event_id == event_id,
+                        Detection.attack_type == data["attack_type"],
+                    )
+                    .first()
+                )
+                if detection is not None:
+                    if detection.source == "rules":
+                        detection.source = "hybrid"
+                    detection.reason = f"{detection.reason} | {data['reason']}"
+                    if data["score"] > detection.score:
+                        detection.score = data["score"]
+                    if SEVERITY_RANK.get(data["severity"], 0) > SEVERITY_RANK.get(detection.severity, 0):
+                        detection.severity = data["severity"]
+                else:
+                    detection = Detection(event_id=event_id, ip=log.ip, **data)
+                    db.add(detection)
+                    db.flush()
+
+                incident = create_incident_from_detection(db, detection)
+
+            run_agent = bool(
+                allow_agent
+                and incident is not None
+                and incident.status == "open"
+                and not incident.agent_started
+                and incident.action_result is None
+            )
+    except Exception as exc:
+        # Log intake has already completed, so ML errors stay isolated.
+        logger.warning("Background ML processing failed for log %s: %s", event_id, exc)
+        return
+
+    if run_agent:
+        _run_agent_for_event(event_id)
 
 
 @router.post("", response_model=dict[str, list[int]])
@@ -81,17 +182,14 @@ def create_logs(
         if blocked:
             saved_logs.append(saved_log)
             continue
-        try:
-            ml_detection = _predict_with_varish_ml(log)
-        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
-            # Preserve log intake during an ML outage. Do not run the backend's
-            # separate rules as a fallback.
-            logger.warning("Varish ML prediction failed for log %s: %s", saved_log.id, exc)
-            ml_detection = None
-
-        detections = [ml_detection] if ml_detection is not None else []
+        rule_results = run_all_rules(db, saved_log)
+        allow_ml_agent = not rule_results and AUTO_RUN_AGENT and agent_runs_scheduled < AGENT_MAX_RUNS
+        if allow_ml_agent:
+            # Reserve one automatic run in case ML creates an incident.
+            agent_runs_scheduled += 1
+        background_tasks.add_task(_process_ml_log, saved_log.id, allow_ml_agent)
+        detections = _combine_detections(rule_results, {"available": False})
         if detections:
-            saved_detections = []
             incident = None
             for detection_data in detections:
                 db_detection = Detection(
@@ -101,15 +199,10 @@ def create_logs(
                 )
                 db.add(db_detection)
                 db.flush()
-                saved_detections.append(db_detection)
                 # Repeated detections for this event update the same incident;
                 # the service keeps the highest score and its severity.
                 incident = create_incident_from_detection(db, db_detection)
 
-            detection = max(
-                saved_detections,
-                key=lambda item: (item.score, SEVERITY_RANK.get(item.severity, 0)),
-            )
             db.commit()
             if (
                 AUTO_RUN_AGENT
@@ -119,7 +212,7 @@ def create_logs(
                 and not incident.agent_started
                 and incident.action_result is None
             ):
-                background_tasks.add_task(run_agent_for_detection, incident.detection_id)
+                background_tasks.add_task(_run_agent_for_event, saved_log.id)
                 agent_runs_scheduled += 1
         saved_logs.append(saved_log)
     return {"ids": [log.id for log in saved_logs]}

@@ -73,7 +73,7 @@ def _detect(log: object, patterns: list[tuple[re.Pattern[str], str, str, float]]
 
 def detect_sqli(log: object) -> DetectionResult | None:
     """Detect common SQL injection indicators in a log event."""
-    return _detect(log, SQLI_PATTERNS, "sql_injection")
+    return _detect(log, SQLI_PATTERNS, "sqli")
 
 
 def detect_xss(log: object) -> DetectionResult | None:
