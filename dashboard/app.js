@@ -9,10 +9,14 @@
     executed: document.getElementById("executed-count"),
     failed: document.getElementById("failed-count"),
     highCritical: document.getElementById("high-critical-count"),
+    threatPercent: document.getElementById("tl"),
+    threatRing: document.getElementById("rg"),
+    dotMatrix: document.getElementById("dm"),
+    severityBar: document.getElementById("sg"),
+    severityLegend: document.getElementById("sl"),
     eventsTotal: document.getElementById("events-total"),
     showingCount: document.getElementById("showing-count"),
     incidentsBody: document.getElementById("incidents-body"),
-    tableMessage: document.getElementById("table-message"),
     attackFilter: document.getElementById("filter-attack"),
     severityFilter: document.getElementById("filter-severity"),
     statusFilter: document.getElementById("filter-status"),
@@ -26,10 +30,6 @@
     detailTitle: document.getElementById("detail-title"),
     detailFields: document.getElementById("detail-fields"),
     detailClose: document.getElementById("detail-close"),
-    attackChart: document.getElementById("attack-chart"),
-    attackChartFallback: document.getElementById("attack-chart-fallback"),
-    severityChart: document.getElementById("severity-chart"),
-    severityChartFallback: document.getElementById("severity-chart-fallback"),
     autoRefresh: document.getElementById("auto-refresh-toggle"),
     lastUpdated: document.getElementById("last-updated"),
   };
@@ -57,9 +57,45 @@
     block_ip: "Block IP",
   };
 
+  const SEVERITY_KEYS = {
+    low: "low",
+    medium: "med",
+    high: "high",
+    critical: "crit",
+  };
+
+  const APPROVAL_KEYS = {
+    pending: "med",
+    approved: "low",
+    rejected: "crit",
+    not_required: "neutral",
+  };
+
+  const STATUS_KEYS = {
+    open: "med",
+    pending_approval: "high",
+    executed: "low",
+    failed: "crit",
+    closed: "neutral",
+  };
+
+  const ATTACK_TYPES = [
+    ["sqli", "SQLi", "low"],
+    ["xss", "XSS", "med"],
+    ["brute_force", "Brute force", "high"],
+    ["traffic_spike", "Traffic spike", "crit"],
+  ];
+
+  const SEVERITIES = [
+    ["low", "Low", "low"],
+    ["medium", "Medium", "med"],
+    ["high", "High", "high"],
+    ["critical", "Critical", "crit"],
+  ];
+
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 50;
+
   let allIncidents = [];
-  let attackChartInstance = null;
-  let severityChartInstance = null;
   let refreshTimer = null;
   let isLoading = false;
 
@@ -69,6 +105,16 @@
     return LABELS[text] || text.replaceAll("_", " ");
   }
 
+  function applyToneVars(element, key) {
+    if (!key || key === "neutral") {
+      element.style.setProperty("--c", "var(--line)");
+      element.style.setProperty("--t", "var(--mu)");
+      return;
+    }
+    element.style.setProperty("--c", `var(--c-${key})`);
+    element.style.setProperty("--t", `var(--t-${key})`);
+  }
+
   function makeCell(value, className) {
     const cell = document.createElement("td");
     cell.textContent = value;
@@ -76,11 +122,13 @@
     return cell;
   }
 
-  function makePill(value, kind) {
-    const pill = document.createElement("span");
-    pill.className = `pill ${kind}-${String(value).toLowerCase().replaceAll("_", "-")}`;
-    pill.textContent = readable(value);
-    return pill;
+  function makeChip(value, keyMap) {
+    const chip = document.createElement("span");
+    chip.className = "ch";
+    const key = keyMap[String(value).toLowerCase()] || "neutral";
+    applyToneVars(chip, key);
+    chip.textContent = readable(value);
+    return chip;
   }
 
   function formatTime(value) {
@@ -98,131 +146,73 @@
     const byStatus = stats.by_status || {};
     const bySeverity = stats.by_severity || {};
     const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
+    const highCritical = (bySeverity.high || 0) + (bySeverity.critical || 0);
+
     elements.total.textContent = total;
     elements.open.textContent = byStatus.open || 0;
     elements.pending.textContent = byStatus.pending_approval || 0;
     elements.executed.textContent = byStatus.executed || 0;
     elements.failed.textContent = byStatus.failed || 0;
-    elements.highCritical.textContent = (bySeverity.high || 0) + (bySeverity.critical || 0);
+    elements.highCritical.textContent = highCritical;
     elements.eventsTotal.textContent = `${incidents.length} events`;
-  }
 
-  function countSummary(counts, labels) {
-    return labels.map(([key, label]) => `${label}: ${counts[key] || 0}`).join(" · ");
-  }
-
-  function showChartFallback(canvas, fallback, text) {
-    canvas.hidden = true;
-    fallback.hidden = false;
-    fallback.textContent = text;
-  }
-
-  function showChart(canvas, fallback, config) {
-    canvas.hidden = false;
-    fallback.hidden = true;
-    try {
-      return new window.Chart(canvas, config);
-    } catch (error) {
-      canvas.hidden = true;
-      fallback.hidden = false;
-      return null;
-    }
+    const pct = total > 0 ? Math.round((highCritical / total) * 100) : 0;
+    elements.threatPercent.textContent = `${pct}%`;
+    const filled = (RING_CIRCUMFERENCE * pct) / 100;
+    elements.threatRing.setAttribute("stroke-dasharray", `${filled} ${RING_CIRCUMFERENCE}`);
   }
 
   function renderCharts(stats) {
     const attacks = stats.by_attack_type || {};
     const severities = stats.by_severity || {};
-    const attackLabels = [
-      ["sqli", "SQLi"],
-      ["xss", "XSS"],
-      ["brute_force", "Brute force"],
-      ["traffic_spike", "Traffic spike"],
-    ];
-    const severityLabels = [
-      ["low", "Low"],
-      ["medium", "Medium"],
-      ["high", "High"],
-      ["critical", "Critical"],
-    ];
 
-    if (attackChartInstance) attackChartInstance.destroy();
-    if (severityChartInstance) severityChartInstance.destroy();
-    attackChartInstance = null;
-    severityChartInstance = null;
+    const attackCounts = ATTACK_TYPES.map(([key]) => attacks[key] || 0);
+    const maxDots = Math.max(...attackCounts, 10) + 2;
 
-    if (typeof window.Chart !== "function") {
-      showChartFallback(
-        elements.attackChart,
-        elements.attackChartFallback,
-        `Chart.js is unavailable. ${countSummary(attacks, attackLabels)}.`,
-      );
-      showChartFallback(
-        elements.severityChart,
-        elements.severityChartFallback,
-        `Chart.js is unavailable. ${countSummary(severities, severityLabels)}.`,
-      );
-      return;
-    }
+    elements.dotMatrix.replaceChildren();
+    ATTACK_TYPES.forEach(([key, label, tone], idx) => {
+      const count = attackCounts[idx];
+      const col = document.createElement("div");
+      col.className = "dc";
 
-    const textColor = "#a8b7cf";
-    const gridColor = "rgba(129, 153, 190, 0.13)";
-    attackChartInstance = showChart(elements.attackChart, elements.attackChartFallback, {
-      type: "bar",
-      data: {
-        labels: attackLabels.map(([, label]) => label),
-        datasets: [{
-          label: "Incidents",
-          data: attackLabels.map(([key]) => attacks[key] || 0),
-          backgroundColor: ["#72a9ff", "#b39bff", "#55d6df", "#f4bd5e"],
-          borderRadius: 5,
-          maxBarThickness: 42,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { ticks: { color: textColor }, grid: { display: false } },
-          y: {
-            beginAtZero: true,
-            ticks: { color: textColor, precision: 0 },
-            grid: { color: gridColor },
-          },
-        },
-      },
+      const dotsWrap = document.createElement("div");
+      dotsWrap.className = "d";
+      dotsWrap.style.setProperty("--c", `var(--t-${tone})`);
+
+      for (let i = 0; i < maxDots; i += 1) {
+        const dot = document.createElement("i");
+        if (i < count) dot.className = "f";
+        dotsWrap.appendChild(dot);
+      }
+
+      const num = document.createElement("b");
+      num.textContent = count;
+
+      const text = document.createTextNode(label);
+      col.append(dotsWrap, num, text);
+      elements.dotMatrix.appendChild(col);
     });
-    if (!attackChartInstance) {
-      elements.attackChartFallback.textContent = `Chart unavailable. ${countSummary(attacks, attackLabels)}.`;
-    }
 
-    severityChartInstance = showChart(elements.severityChart, elements.severityChartFallback, {
-      type: "doughnut",
-      data: {
-        labels: severityLabels.map(([, label]) => label),
-        datasets: [{
-          data: severityLabels.map(([key]) => severities[key] || 0),
-          backgroundColor: ["#5dd6a0", "#f4d35e", "#fb923c", "#ff7585"],
-          borderColor: "#111a2d",
-          borderWidth: 3,
-          hoverOffset: 5,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: "66%",
-        plugins: {
-          legend: {
-            position: "bottom",
-            labels: { color: textColor, usePointStyle: true, boxWidth: 8, padding: 18 },
-          },
-        },
-      },
+    elements.severityBar.replaceChildren();
+    elements.severityLegend.replaceChildren();
+
+    SEVERITIES.forEach(([key, label, tone]) => {
+      const count = severities[key] || 0;
+
+      const seg = document.createElement("div");
+      seg.style.flex = String(count);
+      applyToneVars(seg, tone);
+      seg.textContent = count;
+      elements.severityBar.appendChild(seg);
+
+      const leg = document.createElement("div");
+      applyToneVars(leg, tone);
+      const dot = document.createElement("i");
+      const val = document.createElement("b");
+      val.textContent = count;
+      leg.append(dot, document.createTextNode(label), val);
+      elements.severityLegend.appendChild(leg);
     });
-    if (!severityChartInstance) {
-      elements.severityChartFallback.textContent = `Chart unavailable. ${countSummary(severities, severityLabels)}.`;
-    }
   }
 
   function openDetails(incident) {
@@ -246,14 +236,20 @@
 
   function renderIncidents(incidents) {
     elements.incidentsBody.replaceChildren();
-    elements.tableMessage.hidden = incidents.length > 0;
-    elements.tableMessage.textContent = incidents.length
-      ? ""
-      : "No incidents match these filters. Try changing or clearing your filters.";
+
+    if (incidents.length === 0) {
+      const emptyRow = document.createElement("tr");
+      const emptyCell = document.createElement("td");
+      emptyCell.colSpan = 9;
+      emptyCell.className = "empty";
+      emptyCell.textContent = "No incidents match these filters.";
+      emptyRow.appendChild(emptyCell);
+      elements.incidentsBody.appendChild(emptyRow);
+      return;
+    }
 
     incidents.forEach((incident) => {
       const row = document.createElement("tr");
-      row.className = "incident-row";
       row.tabIndex = 0;
       row.setAttribute("aria-label", `Open details for ${incident.code}`);
       row.setAttribute("aria-haspopup", "dialog");
@@ -265,26 +261,36 @@
         }
       });
 
-      const timeCell = makeCell(formatTime(incident.created_at), "date-cell");
-      const idCell = makeCell(incident.code, "incident-code");
-      const attackCell = makeCell(readable(incident.attack_type), "attack-type");
+      const scoreNum = Number(incident.score) || 0;
+      const scoreCell = document.createElement("td");
+      const scoreWrap = document.createElement("span");
+      scoreWrap.className = "sc";
+      const barTrack = document.createElement("i");
+      const barFill = document.createElement("b");
+      barFill.style.width = `${Math.max(0, Math.min(100, scoreNum * 100))}%`;
+      barTrack.appendChild(barFill);
+      scoreWrap.append(document.createTextNode(scoreNum.toFixed(2)), barTrack);
+      scoreCell.appendChild(scoreWrap);
+
       const severityCell = document.createElement("td");
-      severityCell.appendChild(makePill(incident.severity, "severity"));
+      severityCell.appendChild(makeChip(incident.severity, SEVERITY_KEYS));
+
       const approvalCell = document.createElement("td");
-      approvalCell.appendChild(makePill(incident.approval, "approval"));
+      approvalCell.appendChild(makeChip(incident.approval, APPROVAL_KEYS));
+
       const statusCell = document.createElement("td");
-      statusCell.appendChild(makePill(incident.status, "status"));
+      statusCell.appendChild(makeChip(incident.status, STATUS_KEYS));
 
       row.append(
-        timeCell,
-        idCell,
-        makeCell(incident.ip, "ip-address"),
-        attackCell,
+        makeCell(formatTime(incident.created_at), "m"),
+        makeCell(incident.code, "code"),
+        makeCell(incident.ip, "m"),
+        makeCell(readable(incident.attack_type)),
         severityCell,
-        makeCell(Number(incident.score).toFixed(2), "score-cell"),
+        scoreCell,
         makeCell(readable(incident.action)),
         approvalCell,
-        statusCell,
+        statusCell
       );
       elements.incidentsBody.appendChild(row);
     });
@@ -311,55 +317,51 @@
     elements.approvalList.replaceChildren();
     if (pending.length === 0) {
       const empty = document.createElement("div");
-      empty.className = "empty-state";
-      empty.textContent = "No approvals are waiting.";
+      empty.className = "empty";
+      empty.textContent = "Queue is clear.";
       elements.approvalList.appendChild(empty);
       return;
     }
 
     pending.forEach((item) => {
       const card = document.createElement("article");
-      card.className = "approval-card";
+      card.className = "q";
 
       const top = document.createElement("div");
-      top.className = "approval-card-top";
-      const code = document.createElement("strong");
+      top.className = "a";
+      const code = document.createElement("span");
       code.textContent = item.code;
-      top.append(code, makePill(item.severity, "severity"));
+      top.append(code, makeChip(item.severity, SEVERITY_KEYS));
 
-      const ip = document.createElement("p");
-      ip.className = "approval-ip";
+      const ip = document.createElement("div");
+      ip.className = "ip";
       ip.textContent = item.ip;
 
-      const action = document.createElement("p");
-      action.className = "approval-action";
-      action.textContent = `${readable(item.action)} requested`;
+      const pa = document.createElement("div");
+      pa.className = "pa";
+      pa.textContent = "Proposed action";
+
+      const pr = document.createElement("div");
+      pr.className = "pr";
+      pr.textContent = `${readable(item.action)} Requested`;
 
       const reason = document.createElement("p");
-      reason.className = "approval-reason";
       reason.textContent = item.reason || "No action reason provided.";
 
-      const proposedActionLabel = document.createElement("span");
-      proposedActionLabel.className = "proposed-action-label";
-      proposedActionLabel.textContent = "Proposed action";
-      action.prepend(proposedActionLabel);
-
       const buttons = document.createElement("div");
-      buttons.className = "approval-buttons";
+      buttons.className = "btns";
       const approve = document.createElement("button");
       approve.type = "button";
+      approve.className = "ok";
       approve.disabled = true;
       approve.textContent = "Approve";
       const reject = document.createElement("button");
       reject.type = "button";
       reject.disabled = true;
       reject.textContent = "Reject";
-      const futureLabel = document.createElement("span");
-      futureLabel.className = "approval-connect-note";
-      futureLabel.textContent = "Connected on Day 3";
       buttons.append(approve, reject);
 
-      card.append(top, ip, action, reason, buttons, futureLabel);
+      card.append(top, ip, pa, pr, reason, buttons);
       elements.approvalList.appendChild(card);
     });
   }
@@ -385,8 +387,6 @@
     } catch (error) {
       elements.pageError.hidden = false;
       elements.pageError.textContent = error.message || "Dashboard data could not be loaded.";
-      elements.tableMessage.hidden = false;
-      elements.tableMessage.textContent = "Incident data is unavailable.";
     } finally {
       isLoading = false;
     }
