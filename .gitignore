@@ -223,3 +223,15 @@ __marimo__/
 .streamlit/secrets.toml
 
 .env
+'n.venv/'n__pycache__/'n*.pyc
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment & IDE
+.env
+.vscode/
+.DS_Store
+Thumbs.db
