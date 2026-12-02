@@ -29,7 +29,7 @@ class LogEntry(BaseModel):
     url: str = ""
     status: int = 200
     payload: Optional[str] = ""
-
+    label: Optional[str] = None
 
 class BatchRequest(BaseModel):
     logs: List[LogEntry]
