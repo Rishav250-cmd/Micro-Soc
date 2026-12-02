@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Detection",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "description": "Unique identifier of the source log event"
+    },
+    "ip": {
+      "type": "string",
+      "description": "Source IP address associated with the suspicious activity"
+    },
+    "attack_type": {
+      "type": "string",
+      "description": "Detected threat type (e.g., SQL Injection, XSS, Brute Force, Traffic Spike, Abnormal Traffic)"
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "critical"],
+      "description": "Normalized threat severity level"
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Confidence score from rule detection or LSTM /predict API (0.0 to 1.0)"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Evidence or rule/ML explanation for flagging the event"
+    }
+  },
+  "required": ["event_id", "ip", "attack_type", "severity", "score", "reason"],
+  "additionalProperties": false
+}

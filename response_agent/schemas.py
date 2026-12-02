@@ -22,3 +22,29 @@ class Recommendation(BaseModel):
     needs_approval: bool = Field(
         ..., description="True for high-impact actions like block_ip; False otherwise"
     )
+
+
+class RiskAssessment(BaseModel):
+    risk_level: Literal["low", "medium", "high", "critical"] = Field(
+        ..., description="Assessed operational risk level after combining detection and investigation"
+    )
+    risk_score: float = Field(..., ge=0.0, le=1.0, description="Calibrated risk score")
+    false_positive_likelihood: Literal["low", "medium", "high"] = Field(
+        ..., description="Estimated likelihood that the detection is benign"
+    )
+    impact_summary: str = Field(..., description="Potential impact if unmitigated")
+    recommended_urgency: Literal["routine", "elevated", "immediate"] = Field(
+        ..., description="Response urgency tier"
+    )
+
+
+class IncidentReport(BaseModel):
+    incident_id: str = Field(..., description="Incident ID covered by this report")
+    executive_summary: str = Field(..., description="Concise summary of threat, risk, and outcome")
+    timeline: list[str] = Field(..., description="Ordered sequence of agent and analyst events")
+    containment_status: Literal["mitigated", "partially_mitigated", "rejected", "failed"] = Field(
+        ..., description="Final containment outcome"
+    )
+    follow_up_recommendations: list[str] = Field(
+        ..., description="Next verification or hardening steps for SOC analysts"
+    )
