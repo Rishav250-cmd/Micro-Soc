@@ -1,5 +1,6 @@
 import json
 from response_agent.agent import process_detection, submit_approval
+from unittest.mock import patch
 
 FAKE_DETECTIONS = [
     {
@@ -116,8 +117,67 @@ def test_day2_flows():
     assert res3_rejected["approval_status"] == "rejected"
     assert res3_rejected["action_result"]["status"] == "skipped"
 
+from unittest.mock import patch
+
+
+def test_day3_retry_and_fallback():
+    print("\n================ DAY 3 TESTS ================")
+
+    # Test A: Transient failure -> succeeds on retry #2
+    det_retry = {
+        "event_id": "evt_301",
+        "ip": "203.0.113.44",
+        "attack_type": "Brute Force",
+        "severity": "medium",
+        "score": 0.85,
+        "reason": "50 failed SSH attempts in 30s",
+    }
+
+    call_counter = {"count": 0}
+
+    def flaky_mcp(action, payload):
+        call_counter["count"] += 1
+        if call_counter["count"] < 3:
+            raise ConnectionError("Simulated MCP timeout")
+        return {"status": "success", "tool": action, "details": "Succeeded after retry"}
+
+    with patch("response_agent.actions.call_mcp_tool", side_effect=flaky_mcp):
+        res_retry = process_detection(det_retry)
+
+    print("\n--- FLOW 4: Retry Success ---")
+    print(json.dumps(res_retry, indent=2))
+    assert res_retry["action_result"]["status"] == "success"
+    assert res_retry["retry_count"] == 2
+    assert res_retry["fallback_used"] is None
+
+    # Test B: Permanent failure on block_ip -> falls back to rate_limit
+    det_fallback = {
+        "event_id": "evt_302",
+        "ip": "192.168.1.99",
+        "attack_type": "SQL Injection",
+        "severity": "critical",
+        "score": 0.98,
+        "reason": "OR 1=1 payload on /admin",
+    }
+
+    res_paused = process_detection(det_fallback)
+
+    def block_always_fails(action, payload):
+        if action == "block_ip":
+            raise RuntimeError("Firewall API unreachable")
+        return {"status": "success", "tool": action, "details": f"Fallback '{action}' executed"}
+
+    with patch("response_agent.actions.call_mcp_tool", side_effect=block_always_fails):
+        res_fallback = submit_approval(res_paused["incident_id"], "approved")
+
+    print("\n--- FLOW 5: Fallback Action ---")
+    print(json.dumps(res_fallback, indent=2))
+    assert res_fallback["action_result"]["status"] == "success"
+    assert res_fallback["action_result"]["tool"] == "rate_limit"
+    assert res_fallback["fallback_used"] == "rate_limit"
 
 if __name__ == "__main__":
     test_day1_recommendations()
     test_day2_flows()
-    print("\nAll Day 1 and Day 2 tests passed!")
+    test_day3_retry_and_fallback()
+    print("\nAll Day 1, Day 2, and Day 3 tests passed!")
