@@ -140,6 +140,30 @@
               </div>
               <span class="panel-count" id="events-total">40 events</span>
             </div>
+            <form class="test-log-form" id="test-log-form">
+              <p class="eyebrow">QUICK TEST</p>
+              <h3>Send test log</h3>
+              <div class="test-log-fields">
+                <label class="filter-field">
+                  <span>IP</span>
+                  <input id="test-log-ip" name="ip" type="text" value="198.51.100.250" required>
+                </label>
+                <label class="filter-field test-log-url">
+                  <span>URL</span>
+                  <input id="test-log-url" name="url" type="text" value="/login?user=' OR 1=1--" required>
+                </label>
+                <label class="filter-field">
+                  <span>Payload</span>
+                  <input id="test-log-payload" name="payload" type="text" placeholder="Optional request payload">
+                </label>
+                <label class="filter-field test-log-status">
+                  <span>Status</span>
+                  <input id="test-log-status" name="status" type="number" min="100" max="599" value="200" required>
+                </label>
+                <button class="send-test-log" type="submit">Send log</button>
+              </div>
+              <p class="test-log-message" id="test-log-message" role="status" aria-live="polite" hidden></p>
+            </form>
             <div class="table-controls">
               <div class="filters" aria-label="Filter incidents">
                 <label class="filter-field">

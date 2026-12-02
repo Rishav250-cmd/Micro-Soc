@@ -61,6 +61,41 @@
     return getJson(`/detections/${encodeURIComponent(id)}`);
   }
 
+  async function postJson(path, body) {
+    try {
+      const response = await fetch(`${BASE_URL}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      let result = null;
+      try {
+        result = await response.json();
+      } catch (error) {
+        // Some error responses may not contain JSON.
+      }
+      if (!response.ok) {
+        const detail = result && (result.detail || result.message);
+        throw new Error(detail || `Request failed (${response.status}) for ${path}`);
+      }
+      return result;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not post ${path}: ${message}`);
+    }
+  }
+
+  function postLog(log) {
+    return postJson("/logs", log);
+  }
+
+  function postApproval(code, decision) {
+    return postJson(`/approvals/${encodeURIComponent(code)}`, {
+      decision,
+      reviewer: "soc_analyst",
+    });
+  }
+
   window.MicroSOCAPI = Object.freeze({
     BASE_URL,
     USE_FAKE_DATA,
@@ -69,5 +104,7 @@
     getPending,
     getMlStatus,
     getDetection,
+    postLog,
+    postApproval,
   });
 })(window);

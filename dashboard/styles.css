@@ -771,14 +771,107 @@ tbody tr[tabindex] {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: rgba(130, 155, 195, 0.04);
-  color: #7f8ea6;
-  cursor: not-allowed;
+  color: #b5c3d9;
+  cursor: pointer;
   font-size: 10px;
   font-weight: 650;
 }
 
 .approval-buttons button:disabled {
   opacity: 0.7;
+  cursor: wait;
+}
+
+.approval-buttons button:hover:not(:disabled) {
+  border-color: #4b6285;
+  background: rgba(114, 169, 255, 0.1);
+}
+
+.approval-result {
+  margin: 9px 0 0;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.approval-result-pending {
+  color: var(--amber);
+}
+
+.approval-result-success {
+  color: var(--green);
+}
+
+.approval-result-error {
+  color: var(--red);
+}
+
+.approval-result-card > strong {
+  color: #b5cced;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+}
+
+.test-log-form {
+  margin: 0 20px 18px;
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  background: rgba(8, 14, 25, 0.22);
+}
+
+.test-log-form .eyebrow {
+  margin-bottom: 5px;
+}
+
+.test-log-form h3 {
+  margin: 0 0 11px;
+  font-size: 13px;
+}
+
+.test-log-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 9px;
+}
+
+.test-log-fields .filter-field {
+  flex: 1 1 120px;
+}
+
+.test-log-fields .test-log-url {
+  flex: 2 1 210px;
+}
+
+.test-log-fields .test-log-status {
+  flex: 0 1 90px;
+}
+
+.send-test-log {
+  height: 35px;
+  padding: 0 13px;
+  border: 1px solid rgba(114, 169, 255, 0.3);
+  border-radius: 7px;
+  background: rgba(114, 169, 255, 0.13);
+  color: #c9dcff;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.send-test-log:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.test-log-message {
+  margin: 10px 0 0;
+  font-size: 11px;
+}
+
+.test-log-pending { color: var(--amber); }
+.test-log-success { color: var(--green); }
+.test-log-error { color: var(--red); }
 }
 
 .approval-connect-note {

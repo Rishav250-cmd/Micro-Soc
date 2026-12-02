@@ -15,6 +15,8 @@
     eventsTotal: document.getElementById("events-total"),
     showingCount: document.getElementById("showing-count"),
     incidentsBody: document.getElementById("incidents-body"),
+    testLogForm: document.getElementById("test-log-form"),
+    testLogMessage: document.getElementById("test-log-message"),
     tableMessage: document.getElementById("table-message"),
     attackFilter: document.getElementById("filter-attack"),
     severityFilter: document.getElementById("filter-severity"),
@@ -72,6 +74,9 @@
   let refreshTimer = null;
   let isLoading = false;
   let lastRenderedRows = null;
+  let currentPending = [];
+  const approvalMessages = new Map();
+  const approvalsInFlight = new Set();
 
   function readable(value) {
     if (value === null || value === undefined || value === "") return "—";
@@ -435,7 +440,9 @@
 
   function renderApprovals(pending) {
     elements.approvalList.replaceChildren();
-    if (pending.length === 0) {
+    currentPending = pending;
+    const pendingCodes = new Set(pending.map((item) => item.code));
+    if (pending.length === 0 && approvalMessages.size === 0) {
       const empty = document.createElement("div");
       empty.className = "empty-state";
       empty.textContent = "No approvals are waiting.";
@@ -474,20 +481,111 @@
       buttons.className = "approval-buttons";
       const approve = document.createElement("button");
       approve.type = "button";
-      approve.disabled = true;
       approve.textContent = "Approve";
       const reject = document.createElement("button");
       reject.type = "button";
-      reject.disabled = true;
       reject.textContent = "Reject";
-      const futureLabel = document.createElement("span");
-      futureLabel.className = "approval-connect-note";
-      futureLabel.textContent = "Connected on Day 3";
+      approve.disabled = reject.disabled = approvalsInFlight.has(item.code);
+      approve.addEventListener("click", () => decideApproval(item, "approved"));
+      reject.addEventListener("click", () => decideApproval(item, "rejected"));
       buttons.append(approve, reject);
 
-      card.append(top, ip, action, reason, buttons, futureLabel);
+      card.append(top, ip, action, reason, buttons);
+      const message = approvalMessages.get(item.code);
+      if (message) card.appendChild(makeApprovalMessage(message));
       elements.approvalList.appendChild(card);
     });
+
+    approvalMessages.forEach((message, code) => {
+      if (pendingCodes.has(code)) return;
+      const notice = document.createElement("article");
+      notice.className = "approval-card approval-result-card";
+      const title = document.createElement("strong");
+      title.textContent = code;
+      notice.append(title, makeApprovalMessage(message));
+      elements.approvalList.appendChild(notice);
+    });
+  }
+
+  function makeApprovalMessage(message) {
+    const status = document.createElement("p");
+    status.className = `approval-result approval-result-${message.type}`;
+    status.setAttribute("role", message.type === "error" ? "alert" : "status");
+    status.textContent = message.text;
+    return status;
+  }
+
+  function rememberApprovalMessage(code, text, type) {
+    approvalMessages.delete(code);
+    approvalMessages.set(code, { text, type });
+    while (approvalMessages.size > 8) approvalMessages.delete(approvalMessages.keys().next().value);
+    renderApprovals(currentPending);
+  }
+
+  async function refreshAfterAction() {
+    while (isLoading) {
+      await new Promise((resolve) => window.setTimeout(resolve, 50));
+    }
+    await loadDashboard();
+  }
+
+  async function decideApproval(item, decision) {
+    if (approvalsInFlight.has(item.code)) return;
+    approvalsInFlight.add(item.code);
+    rememberApprovalMessage(item.code, `${decision === "approved" ? "Approving" : "Rejecting"}…`, "pending");
+    try {
+      const result = await window.MicroSOCAPI.postApproval(item.code, decision);
+      const outcome = result && result.approval_status ? result.approval_status : decision;
+      const failed = result && result.status === "failed";
+      rememberApprovalMessage(
+        item.code,
+        failed ? `Approval ${outcome}, but the response action failed.` : `Approval ${outcome}.`,
+        failed ? "error" : "success",
+      );
+    } catch (error) {
+      rememberApprovalMessage(item.code, error.message || "Approval request failed.", "error");
+    } finally {
+      approvalsInFlight.delete(item.code);
+      renderApprovals(currentPending);
+      await refreshAfterAction();
+    }
+  }
+
+  async function sendTestLog(event) {
+    event.preventDefault();
+    const form = elements.testLogForm;
+    const button = form.querySelector('button[type="submit"]');
+    const values = new FormData(form);
+    const log = {
+      time: new Date().toISOString(),
+      ip: String(values.get("ip")).trim(),
+      method: "GET",
+      url: String(values.get("url")).trim(),
+      status: Number(values.get("status")),
+      payload: String(values.get("payload") || "").trim(),
+      label: "unknown",
+    };
+
+    button.disabled = true;
+    elements.testLogMessage.hidden = false;
+    elements.testLogMessage.className = "test-log-message test-log-pending";
+    elements.testLogMessage.textContent = "Sending log…";
+    try {
+      const result = await window.MicroSOCAPI.postLog(log);
+      const eventId = result && Array.isArray(result.ids) ? result.ids[0] : null;
+      elements.testLogMessage.className = "test-log-message test-log-success";
+      elements.testLogMessage.textContent = eventId
+        ? `Log accepted as event ${eventId}. Refreshing incidents…`
+        : "Log accepted. Refreshing incidents…";
+      await refreshAfterAction();
+      // Rule/agent processing may finish shortly after the intake response.
+      window.setTimeout(loadDashboard, 1000);
+    } catch (error) {
+      elements.testLogMessage.className = "test-log-message test-log-error";
+      elements.testLogMessage.textContent = error.message || "Could not send test log.";
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function loadDashboard() {
@@ -586,6 +684,7 @@
     }
   });
   elements.autoRefresh.addEventListener("change", updateRefreshTimer);
+  elements.testLogForm.addEventListener("submit", sendTestLog);
 
   loadDashboard();
   updateRefreshTimer();
