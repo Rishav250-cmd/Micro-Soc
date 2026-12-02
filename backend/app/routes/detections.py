@@ -1,6 +1,7 @@
 """Routes for attack detections."""
 
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ def read_detections(
     severity: str | None = None,
     ip: str | None = None,
     incident_id: str | None = None,
+    source: Literal["rule", "ml", "hybrid"] | None = None,
     limit: int = Query(default=100, ge=1),
     db: Session = Depends(get_db),
 ) -> list[DetectionOut]:
@@ -31,6 +33,8 @@ def read_detections(
         query = query.filter(Detection.severity == severity)
     if ip is not None:
         query = query.filter(Detection.ip == ip)
+    if source is not None:
+        query = query.filter(Detection.source == source)
     if incident_id is not None:
         query = query.join(Incident, Incident.event_id == Detection.event_id).filter(Incident.code == incident_id)
     return query.order_by(Detection.id.desc()).limit(limit).all()

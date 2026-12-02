@@ -16,7 +16,7 @@ from app.database.db import (
     ensure_incident_agent_columns,
     ensure_log_status_columns,
 )
-from app.routes import agent, approvals, detections, incidents, logs
+from app.routes import agent, approvals, detections, incidents, logs, ml
 from app.routes import mcp_tools
 from app.database.db import get_db
 from app.database.models import BlockedIP
@@ -49,6 +49,7 @@ app.add_middleware(
 app.include_router(logs.router, prefix="/logs", tags=["logs"])
 app.include_router(detections.router, prefix="/detections", tags=["detections"])
 app.include_router(incidents.router, prefix="/incidents", tags=["incidents"])
+app.include_router(ml.router, prefix="/ml", tags=["ml"])
 app.include_router(approvals.router, prefix="/approvals", tags=["approvals"])
 app.include_router(agent.router, prefix="/agent", tags=["agent"])
 app.include_router(mcp_tools.router, prefix="/mcp/tools", tags=["tools"])

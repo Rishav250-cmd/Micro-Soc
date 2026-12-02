@@ -80,7 +80,20 @@ class Incident(Base):
 
     @property
     def source(self) -> str:
-        return self.detection.source if self.detection is not None else "rule"
+        value = self.detection.source if self.detection is not None else None
+        if value in {"ml", "lstm"}:
+            return "ml"
+        if value == "hybrid":
+            return "hybrid"
+        return "rule"
+
+    @property
+    def ml_score(self) -> float | None:
+        return self.detection.ml_score if self.detection is not None else None
+
+    @property
+    def ml_label(self) -> str | None:
+        return self.detection.ml_label if self.detection is not None else None
 
 
 class BlockedIP(Base):

@@ -1,6 +1,6 @@
 # MicroSOC Backend
 
-MicroSOC accepts network logs, stores them in SQLite, and creates detections when its rules find attack patterns.
+MicroSOC accepts network logs, stores them in SQLite, and creates detections from rules and optional ML results.
 
 ## Run the API
 
@@ -24,13 +24,15 @@ Set `ML_MODE=stateful` to send one current log to `/predict`; the ML service kee
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Check that the API is running. |
-| `POST` | `/logs` | Save one log event or a list of events, then run detection rules. |
+| `POST` | `/logs` | Save one log event or a list of events, then run detection rules and optional ML. |
 | `GET` | `/logs` | List recent logs; supports `limit` and `ip` filters. |
-| `GET` | `/detections` | List detections; supports `attack_type`, `severity`, `ip`, and `limit` filters. |
+| `GET` | `/detections` | List detections; supports `attack_type`, `severity`, `ip`, `source`, and `limit` filters. |
 | `GET` | `/detections/{id}` | Get one detection by ID. |
 | `POST` | `/detections/seed` | Insert five sample detections for dashboard development. |
-| `GET` | `/incidents` | List incidents keyed by codes such as `inc_12`. |
+| `GET` | `/incidents` | List incidents keyed by codes such as `inc_12`; supports `source=rule`, `source=ml`, or `source=hybrid`. |
+| `GET` | `/incidents/stats` | Return incident counts by status, attack type, severity, and source, plus average ML score. |
 | `GET` | `/incidents/{incident_id}` | Get an incident by its code. |
+| `GET` | `/ml/status` | Report ML configuration and service reachability. |
 | `POST` | `/approvals/{incident_id}` | Record `approved` or `rejected`, then resume the response agent. |
 | `POST` | `/mcp/tools/alert` | Response agent HTTP action endpoint. |
 | `POST` | `/mcp/tools/rate_limit` | Apply the configured rate limit (10 requests/minute by default). |
