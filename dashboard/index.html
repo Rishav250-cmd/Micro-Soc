@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="styles.css">
     <script src="fake_data.js" defer></script>
     <script src="api.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.2/chart.umd.min.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -33,7 +34,14 @@
             <h1 id="page-title">MicroSOC Dashboard</h1>
             <p class="page-subtitle">Review detected activity and incidents awaiting analyst approval.</p>
           </div>
-          <div class="updated-label"><span class="live-dot"></span> Local demo data</div>
+          <div class="heading-tools">
+            <label class="refresh-control" for="auto-refresh-toggle">
+              <input id="auto-refresh-toggle" type="checkbox" checked>
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span class="refresh-label">Auto-refresh <small>5 sec</small></span>
+            </label>
+            <span class="updated-label"><span class="live-dot"></span><span id="last-updated">Loading data</span></span>
+          </div>
         </section>
 
         <section class="counters" aria-label="Incident counters">
@@ -53,9 +61,46 @@
             <span class="counter-note">Needs an analyst decision</span>
           </article>
           <article class="counter-card">
-            <div class="counter-top"><span class="counter-icon icon-red">!</span><span class="counter-label">Critical</span></div>
-            <strong class="counter-value" id="critical-count">—</strong>
-            <span class="counter-note">Highest severity incidents</span>
+            <div class="counter-top"><span class="counter-icon icon-green">✓</span><span class="counter-label">Executed</span></div>
+            <strong class="counter-value" id="executed-count">—</strong>
+            <span class="counter-note">Actions completed</span>
+          </article>
+          <article class="counter-card">
+            <div class="counter-top"><span class="counter-icon icon-red">×</span><span class="counter-label">Failed</span></div>
+            <strong class="counter-value" id="failed-count">—</strong>
+            <span class="counter-note">Actions with errors</span>
+          </article>
+          <article class="counter-card">
+            <div class="counter-top"><span class="counter-icon icon-critical">!</span><span class="counter-label">High + critical</span></div>
+            <strong class="counter-value" id="high-critical-count">—</strong>
+            <span class="counter-note">Elevated severity</span>
+          </article>
+        </section>
+
+        <section class="charts-grid" aria-label="Incident summaries">
+          <article class="panel chart-panel" aria-labelledby="attack-chart-title">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">DISTRIBUTION</p>
+                <h2 id="attack-chart-title">Incidents by attack type</h2>
+              </div>
+            </div>
+            <div class="chart-area">
+              <canvas id="attack-chart" aria-label="Bar chart of incidents by attack type" role="img"></canvas>
+              <p class="chart-fallback" id="attack-chart-fallback" aria-live="polite" hidden></p>
+            </div>
+          </article>
+          <article class="panel chart-panel" aria-labelledby="severity-chart-title">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">SEVERITY MIX</p>
+                <h2 id="severity-chart-title">Incidents by severity</h2>
+              </div>
+            </div>
+            <div class="chart-area chart-area-doughnut">
+              <canvas id="severity-chart" aria-label="Doughnut chart of incidents by severity" role="img"></canvas>
+              <p class="chart-fallback" id="severity-chart-fallback" aria-live="polite" hidden></p>
+            </div>
           </article>
         </section>
 

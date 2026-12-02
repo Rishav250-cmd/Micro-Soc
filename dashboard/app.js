@@ -6,7 +6,9 @@
     total: document.getElementById("total-count"),
     open: document.getElementById("open-count"),
     pending: document.getElementById("pending-count"),
-    critical: document.getElementById("critical-count"),
+    executed: document.getElementById("executed-count"),
+    failed: document.getElementById("failed-count"),
+    highCritical: document.getElementById("high-critical-count"),
     eventsTotal: document.getElementById("events-total"),
     showingCount: document.getElementById("showing-count"),
     incidentsBody: document.getElementById("incidents-body"),
@@ -24,6 +26,12 @@
     detailTitle: document.getElementById("detail-title"),
     detailFields: document.getElementById("detail-fields"),
     detailClose: document.getElementById("detail-close"),
+    attackChart: document.getElementById("attack-chart"),
+    attackChartFallback: document.getElementById("attack-chart-fallback"),
+    severityChart: document.getElementById("severity-chart"),
+    severityChartFallback: document.getElementById("severity-chart-fallback"),
+    autoRefresh: document.getElementById("auto-refresh-toggle"),
+    lastUpdated: document.getElementById("last-updated"),
   };
 
   const LABELS = {
@@ -50,6 +58,10 @@
   };
 
   let allIncidents = [];
+  let attackChartInstance = null;
+  let severityChartInstance = null;
+  let refreshTimer = null;
+  let isLoading = false;
 
   function readable(value) {
     if (value === null || value === undefined || value === "") return "—";
@@ -82,14 +94,135 @@
     }).format(date);
   }
 
-  function renderCounters(incidents, stats, pending) {
-    const total = Object.values(stats.by_status || {}).reduce((sum, count) => sum + count, 0);
+  function renderCounters(incidents, stats) {
+    const byStatus = stats.by_status || {};
+    const bySeverity = stats.by_severity || {};
+    const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
     elements.total.textContent = total;
-    elements.open.textContent = (stats.by_status || {}).open || 0;
-    elements.pending.textContent = pending.length;
-    elements.critical.textContent = (stats.by_severity || {}).critical || 0;
+    elements.open.textContent = byStatus.open || 0;
+    elements.pending.textContent = byStatus.pending_approval || 0;
+    elements.executed.textContent = byStatus.executed || 0;
+    elements.failed.textContent = byStatus.failed || 0;
+    elements.highCritical.textContent = (bySeverity.high || 0) + (bySeverity.critical || 0);
     elements.eventsTotal.textContent = `${incidents.length} events`;
-    elements.approvalsTotal.textContent = pending.length;
+  }
+
+  function countSummary(counts, labels) {
+    return labels.map(([key, label]) => `${label}: ${counts[key] || 0}`).join(" · ");
+  }
+
+  function showChartFallback(canvas, fallback, text) {
+    canvas.hidden = true;
+    fallback.hidden = false;
+    fallback.textContent = text;
+  }
+
+  function showChart(canvas, fallback, config) {
+    canvas.hidden = false;
+    fallback.hidden = true;
+    try {
+      return new window.Chart(canvas, config);
+    } catch (error) {
+      canvas.hidden = true;
+      fallback.hidden = false;
+      return null;
+    }
+  }
+
+  function renderCharts(stats) {
+    const attacks = stats.by_attack_type || {};
+    const severities = stats.by_severity || {};
+    const attackLabels = [
+      ["sqli", "SQLi"],
+      ["xss", "XSS"],
+      ["brute_force", "Brute force"],
+      ["traffic_spike", "Traffic spike"],
+    ];
+    const severityLabels = [
+      ["low", "Low"],
+      ["medium", "Medium"],
+      ["high", "High"],
+      ["critical", "Critical"],
+    ];
+
+    if (attackChartInstance) attackChartInstance.destroy();
+    if (severityChartInstance) severityChartInstance.destroy();
+    attackChartInstance = null;
+    severityChartInstance = null;
+
+    if (typeof window.Chart !== "function") {
+      showChartFallback(
+        elements.attackChart,
+        elements.attackChartFallback,
+        `Chart.js is unavailable. ${countSummary(attacks, attackLabels)}.`,
+      );
+      showChartFallback(
+        elements.severityChart,
+        elements.severityChartFallback,
+        `Chart.js is unavailable. ${countSummary(severities, severityLabels)}.`,
+      );
+      return;
+    }
+
+    const textColor = "#a8b7cf";
+    const gridColor = "rgba(129, 153, 190, 0.13)";
+    attackChartInstance = showChart(elements.attackChart, elements.attackChartFallback, {
+      type: "bar",
+      data: {
+        labels: attackLabels.map(([, label]) => label),
+        datasets: [{
+          label: "Incidents",
+          data: attackLabels.map(([key]) => attacks[key] || 0),
+          backgroundColor: ["#72a9ff", "#b39bff", "#55d6df", "#f4bd5e"],
+          borderRadius: 5,
+          maxBarThickness: 42,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: textColor }, grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            ticks: { color: textColor, precision: 0 },
+            grid: { color: gridColor },
+          },
+        },
+      },
+    });
+    if (!attackChartInstance) {
+      elements.attackChartFallback.textContent = `Chart unavailable. ${countSummary(attacks, attackLabels)}.`;
+    }
+
+    severityChartInstance = showChart(elements.severityChart, elements.severityChartFallback, {
+      type: "doughnut",
+      data: {
+        labels: severityLabels.map(([, label]) => label),
+        datasets: [{
+          data: severityLabels.map(([key]) => severities[key] || 0),
+          backgroundColor: ["#5dd6a0", "#f4d35e", "#fb923c", "#ff7585"],
+          borderColor: "#111a2d",
+          borderWidth: 3,
+          hoverOffset: 5,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "66%",
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { color: textColor, usePointStyle: true, boxWidth: 8, padding: 18 },
+          },
+        },
+      },
+    });
+    if (!severityChartInstance) {
+      elements.severityChartFallback.textContent = `Chart unavailable. ${countSummary(severities, severityLabels)}.`;
+    }
   }
 
   function openDetails(incident) {
@@ -206,12 +339,34 @@
       reason.className = "approval-reason";
       reason.textContent = item.reason || "No action reason provided.";
 
-      card.append(top, ip, action, reason);
+      const proposedActionLabel = document.createElement("span");
+      proposedActionLabel.className = "proposed-action-label";
+      proposedActionLabel.textContent = "Proposed action";
+      action.prepend(proposedActionLabel);
+
+      const buttons = document.createElement("div");
+      buttons.className = "approval-buttons";
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.disabled = true;
+      approve.textContent = "Approve";
+      const reject = document.createElement("button");
+      reject.type = "button";
+      reject.disabled = true;
+      reject.textContent = "Reject";
+      const futureLabel = document.createElement("span");
+      futureLabel.className = "approval-connect-note";
+      futureLabel.textContent = "Connected on Day 3";
+      buttons.append(approve, reject);
+
+      card.append(top, ip, action, reason, buttons, futureLabel);
       elements.approvalList.appendChild(card);
     });
   }
 
   async function loadDashboard() {
+    if (isLoading) return;
+    isLoading = true;
     elements.dataMode.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "FAKE DATA" : "LIVE API";
     try {
       const [incidents, stats, pending] = await Promise.all([
@@ -220,14 +375,30 @@
         window.MicroSOCAPI.getPending(),
       ]);
       allIncidents = incidents;
-      renderCounters(incidents, stats, pending);
+      renderCounters(incidents, stats);
+      renderCharts(stats);
       applyFilters();
       renderApprovals(pending);
+      elements.approvalsTotal.textContent = pending.length;
+      elements.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+      elements.pageError.hidden = true;
     } catch (error) {
       elements.pageError.hidden = false;
       elements.pageError.textContent = error.message || "Dashboard data could not be loaded.";
       elements.tableMessage.hidden = false;
       elements.tableMessage.textContent = "Incident data is unavailable.";
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  function updateRefreshTimer() {
+    if (refreshTimer !== null) {
+      window.clearInterval(refreshTimer);
+      refreshTimer = null;
+    }
+    if (elements.autoRefresh.checked) {
+      refreshTimer = window.setInterval(loadDashboard, 5000);
     }
   }
 
@@ -258,6 +429,8 @@
       }
     }
   });
+  elements.autoRefresh.addEventListener("change", updateRefreshTimer);
 
   loadDashboard();
+  updateRefreshTimer();
 })(window, document);
