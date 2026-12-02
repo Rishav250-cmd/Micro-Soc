@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 from fastapi.encoders import jsonable_encoder
 
-from app.config import ML_ENABLED, ML_TIMEOUT, ML_URL
+from app.config import ML_ENABLED, ML_THRESHOLD, ML_TIMEOUT, ML_URL
 
 logger = logging.getLogger(__name__)
 
@@ -93,3 +93,67 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
     except Exception as exc:
         logger.warning("ML prediction unavailable: %s", exc)
         return _unavailable()
+
+
+def combine(rule_detections: list[dict], ml_result: dict) -> dict[str, Any] | None:
+    """Combine the strongest rule hit with an optional LSTM result."""
+    severity_levels = ["low", "medium", "high", "critical"]
+    ml_score = ml_result.get("ml_score") if ml_result.get("available") else None
+    ml_label = ml_result.get("ml_label") if ml_result.get("available") else None
+    if not isinstance(ml_score, (int, float)) or not 0.0 <= ml_score <= 1.0:
+        ml_score = None
+
+    rule = None
+    if rule_detections:
+        rule = max(
+            rule_detections,
+            key=lambda item: (
+                severity_levels.index(item["severity"])
+                if item.get("severity") in severity_levels
+                else -1,
+                item.get("score", 0.0),
+            ),
+        )
+
+    if rule is not None:
+        combined = {
+            **rule,
+            "ml_score": ml_score,
+            "ml_label": ml_label,
+            "source": "rule",
+        }
+        if ml_score is None:
+            return combined
+
+        rule_reason = str(rule.get("reason", "Rule matched"))
+        model_reason = str(ml_result.get("reason") or "no additional reason")
+        if ml_score >= ML_THRESHOLD:
+            severity = rule.get("severity", "medium")
+            if severity in severity_levels:
+                severity = severity_levels[min(severity_levels.index(severity) + 1, 3)]
+            combined.update({
+                "severity": severity,
+                "score": max(float(rule.get("score", 0.0)), float(ml_score)),
+                "reason": f"{rule_reason} | LSTM flagged {ml_label}: {model_reason}",
+                "source": "hybrid",
+            })
+        else:
+            combined["reason"] = (
+                f"{rule_reason} | model disagreed (LSTM label: {ml_label}, "
+                f"score: {ml_score:.2f})"
+            )
+        return combined
+
+    if ml_score is None or ml_score < ML_THRESHOLD or ml_label in (None, "normal"):
+        return None
+
+    severity = "high" if ml_label in {"sqli", "xss"} else "medium"
+    return {
+        "attack_type": ml_label,
+        "severity": severity,
+        "score": float(ml_score),
+        "reason": f"LSTM flagged {ml_label}: {ml_result.get('reason') or 'an anomaly'}",
+        "ml_score": float(ml_score),
+        "ml_label": ml_label,
+        "source": "ml",
+    }

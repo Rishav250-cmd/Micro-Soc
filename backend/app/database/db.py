@@ -47,17 +47,28 @@ def ensure_incident_agent_columns() -> None:
             )
 
 
-def ensure_detection_source_column() -> None:
-    """Add detection source metadata to existing SQLite databases."""
+def ensure_detection_ml_columns() -> None:
+    """Add ML metadata and normalize detection sources in existing SQLite databases."""
     inspector = inspect(engine)
     if "detections" not in inspector.get_table_names():
         return
     columns = {column["name"] for column in inspector.get_columns("detections")}
-    if "source" not in columns:
-        with engine.begin() as connection:
+    with engine.begin() as connection:
+        if "ml_score" not in columns:
+            connection.exec_driver_sql("ALTER TABLE detections ADD COLUMN ml_score FLOAT")
+        if "ml_label" not in columns:
+            connection.exec_driver_sql("ALTER TABLE detections ADD COLUMN ml_label VARCHAR")
+        if "source" not in columns:
             connection.exec_driver_sql(
-                "ALTER TABLE detections ADD COLUMN source VARCHAR NOT NULL DEFAULT 'rules'"
+                "ALTER TABLE detections ADD COLUMN source VARCHAR NOT NULL DEFAULT 'rule'"
             )
+        connection.exec_driver_sql(
+            "UPDATE detections SET source = CASE "
+            "WHEN source IN ('rule', 'rules') THEN 'rule' "
+            "WHEN source IN ('ml', 'lstm') THEN 'ml' "
+            "WHEN source = 'hybrid' THEN 'hybrid' "
+            "ELSE 'rule' END"
+        )
 
 
 def get_db():

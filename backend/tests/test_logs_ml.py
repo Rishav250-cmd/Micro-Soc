@@ -2,71 +2,201 @@
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import create_engine
+import pytest
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-from app.database.db import Base
-from app.database.models import LogEvent
-from app.routes.logs import ML_WINDOW_SIZE, _combine_detections, _recent_ip_window
+from app.config import ML_THRESHOLD
+from app.database import db as db_module
+from app.database.db import Base, get_db
+from app.database.models import Detection, Incident, LogEvent
+from app.detection.classifier import combine
+from app.routes import logs
+from app.routes.logs import ML_WINDOW_SIZE, _recent_ip_window
 
 
-def test_same_rule_and_ml_label_merges_as_hybrid():
-    detections = _combine_detections(
-        [{
-            "attack_type": "sqli",
-            "severity": "high",
-            "score": 0.9,
-            "reason": "rule matched SQL pattern",
-        }],
-        {
-            "available": True,
-            "ml_label": "sqli",
-            "ml_score": 0.93,
-            "reason": "LSTM found SQL indicators",
-            "source": "lstm",
-        },
+def test_rule_and_high_ml_score_create_one_hybrid_detection():
+    detection = combine(
+        [{"attack_type": "sqli", "severity": "high", "score": 0.9, "reason": "SQL rule"}],
+        {"available": True, "ml_label": "xss", "ml_score": 0.93, "reason": "LSTM reason"},
     )
 
-    assert detections == [{
+    assert detection == {
         "attack_type": "sqli",
-        "severity": "high",
+        "severity": "critical",
         "score": 0.93,
-        "reason": "rule matched SQL pattern | LSTM found SQL indicators",
+        "reason": "SQL rule | LSTM flagged xss: LSTM reason",
+        "ml_score": 0.93,
+        "ml_label": "xss",
         "source": "hybrid",
-    }]
+    }
 
 
-def test_ml_below_threshold_keeps_rule_only():
-    detections = _combine_detections(
-        [{"attack_type": "xss", "severity": "high", "score": 0.9, "reason": "rule"}],
-        {"available": True, "ml_label": "xss", "ml_score": 0.4, "reason": "LSTM", "source": "lstm"},
+def test_rule_and_low_ml_score_records_disagreement():
+    detection = combine(
+        [{"attack_type": "xss", "severity": "high", "score": 0.9, "reason": "XSS rule"}],
+        {"available": True, "ml_label": "normal", "ml_score": 0.4, "reason": "normal traffic"},
     )
 
-    assert detections == [{
-        "attack_type": "xss",
-        "severity": "high",
-        "score": 0.9,
-        "reason": "rule",
-        "source": "rules",
-    }]
+    assert detection["source"] == "rule"
+    assert detection["reason"] == "XSS rule | model disagreed (LSTM label: normal, score: 0.40)"
+    assert detection["ml_score"] == 0.4
+    assert detection["ml_label"] == "normal"
 
 
-def test_ml_does_not_lower_a_rule_severity():
-    detections = _combine_detections(
+def test_rule_severity_stays_at_critical():
+    detection = combine(
         [{"attack_type": "sqli", "severity": "critical", "score": 0.9, "reason": "rule"}],
-        {
-            "available": True,
-            "ml_label": "sqli",
-            "ml_score": 0.95,
-            "reason": "LSTM",
-            "source": "lstm",
-        },
+        {"available": True, "ml_label": "sqli", "ml_score": 0.95, "reason": "model"},
     )
 
-    assert detections[0]["score"] == 0.95
-    assert detections[0]["severity"] == "critical"
-    assert detections[0]["source"] == "hybrid"
+    assert detection["score"] == 0.95
+    assert detection["severity"] == "critical"
+    assert detection["source"] == "hybrid"
+
+
+def test_ml_only_detection_is_capped_at_high():
+    detection = combine(
+        [],
+        {"available": True, "ml_label": "sqli", "ml_score": ML_THRESHOLD, "reason": "pattern"},
+    )
+
+    assert detection["attack_type"] == "sqli"
+    assert detection["severity"] == "high"
+    assert detection["source"] == "ml"
+    assert detection["reason"] == "LSTM flagged sqli: pattern"
+
+
+def test_low_or_normal_ml_result_without_rule_creates_nothing():
+    assert combine([], {"available": True, "ml_label": "xss", "ml_score": 0.2}) is None
+    assert combine([], {"available": True, "ml_label": "normal", "ml_score": 0.9}) is None
+
+
+def test_unavailable_ml_keeps_rule_as_rule_with_empty_ml_fields():
+    detection = combine(
+        [{"attack_type": "sqli", "severity": "high", "score": 0.9, "reason": "SQL rule"}],
+        {"available": False},
+    )
+
+    assert detection["source"] == "rule"
+    assert detection["ml_score"] is None
+    assert detection["ml_label"] is None
+
+
+@pytest.fixture
+def log_api(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    test_sessions = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(logs, "SessionLocal", test_sessions)
+    monkeypatch.setattr(logs, "AUTO_RUN_AGENT", False)
+
+    app = FastAPI()
+    app.include_router(logs.router, prefix="/logs")
+
+    def override_get_db():
+        with test_sessions() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as client:
+        yield client, test_sessions
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+
+
+def test_sqli_log_persists_one_hybrid_detection(log_api, monkeypatch):
+    client, test_sessions = log_api
+    monkeypatch.setattr(
+        logs,
+        "get_ml_result",
+        lambda window: {"available": True, "ml_label": "sqli", "ml_score": 0.8, "reason": "LSTM SQL signal"},
+    )
+
+    response = client.post("/logs", json={
+        "time": "2026-12-03T10:00:00Z",
+        "ip": "198.51.100.1",
+        "method": "GET",
+        "url": "/search",
+        "status": 200,
+        "payload": "' OR 1=1",
+    })
+
+    assert response.status_code == 200
+    with test_sessions() as db:
+        detections = db.query(Detection).all()
+        assert len(detections) == 1
+        assert detections[0].ml_score == 0.8
+        assert detections[0].ml_label == "sqli"
+        assert detections[0].source == "hybrid"
+        assert db.query(Incident).count() == 1
+
+
+def test_ml_unavailable_keeps_log_intake_and_rule_detection(log_api, monkeypatch):
+    client, test_sessions = log_api
+    monkeypatch.setattr(logs, "get_ml_result", lambda window: {"available": False})
+
+    response = client.post("/logs", json={
+        "time": "2026-12-03T10:00:00Z",
+        "ip": "198.51.100.2",
+        "method": "GET",
+        "url": "/search",
+        "status": 200,
+        "payload": "' OR 1=1",
+    })
+
+    assert response.status_code == 200
+    with test_sessions() as db:
+        detections = db.query(Detection).all()
+        assert len(detections) == 1
+        assert detections[0].source == "rule"
+        assert detections[0].ml_score is None
+        assert detections[0].ml_label is None
+        assert db.query(Incident).count() == 1
+
+
+def test_detection_migration_adds_ml_columns_and_normalizes_sources(monkeypatch):
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    with engine.begin() as connection:
+        connection.execute(text(
+            "CREATE TABLE detections (id INTEGER PRIMARY KEY, source VARCHAR NOT NULL DEFAULT 'rules')"
+        ))
+        connection.execute(text(
+            "INSERT INTO detections (source) VALUES ('rules'), ('lstm'), ('hybrid')"
+        ))
+    monkeypatch.setattr(db_module, "engine", engine)
+
+    db_module.ensure_detection_ml_columns()
+    db_module.ensure_detection_ml_columns()
+
+    columns = {column["name"] for column in inspect(engine).get_columns("detections")}
+    with engine.connect() as connection:
+        sources = connection.execute(text("SELECT source FROM detections ORDER BY id")).scalars().all()
+    assert {"ml_score", "ml_label", "source"}.issubset(columns)
+    assert sources == ["rule", "ml", "hybrid"]
+    engine.dispose()
+
+
+def test_detection_migration_adds_rule_source_when_missing(monkeypatch):
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE detections (id INTEGER PRIMARY KEY)"))
+    monkeypatch.setattr(db_module, "engine", engine)
+
+    db_module.ensure_detection_ml_columns()
+
+    with engine.begin() as connection:
+        connection.execute(text("INSERT INTO detections DEFAULT VALUES"))
+        source = connection.execute(text("SELECT source FROM detections")).scalar_one()
+    assert source == "rule"
+    engine.dispose()
 
 
 def test_window_is_recent_per_ip_and_chronological():
