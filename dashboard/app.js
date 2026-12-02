@@ -35,6 +35,9 @@
     detailDialog: document.getElementById("incident-dialog"),
     detailTitle: document.getElementById("detail-title"),
     detailFields: document.getElementById("detail-fields"),
+    investigationSummary: document.getElementById("investigation-summary"),
+    investigationModel: document.getElementById("investigation-model"),
+    investigationSourceNote: document.getElementById("investigation-source-note"),
     detailClose: document.getElementById("detail-close"),
     attackChart: document.getElementById("attack-chart"),
     attackChartFallback: document.getElementById("attack-chart-fallback"),
@@ -322,37 +325,43 @@
       elements.detailFields.append(label, detail);
     });
 
-    const reasonLabel = document.createElement("dt");
-    reasonLabel.textContent = "Combined reason";
-    const reasonDetail = document.createElement("dd");
-    reasonDetail.textContent = incident.action_reason || incident.reason || "Loading detection reason…";
-    elements.detailFields.append(reasonLabel, reasonDetail);
+    renderInvestigation(incident);
     if (incident.detection_id && !window.MicroSOCAPI.USE_FAKE_DATA) {
       window.MicroSOCAPI.getDetection(incident.detection_id)
         .then((detection) => {
-          if (detection && detection.reason && elements.detailTitle.textContent === incident.code) {
-            reasonDetail.textContent = detection.reason;
-          }
+          if (detection && elements.detailTitle.textContent === incident.code) renderInvestigation(incident, detection);
         })
-        .catch((error) => console.warn("Detection reason is unavailable:", error));
+        .catch((error) => {
+          console.warn("Detection explanation is unavailable:", error);
+          if (elements.detailTitle.textContent === incident.code) renderInvestigation(incident);
+        });
     }
-
-    const sourceNote = document.createElement("dt");
-    sourceNote.textContent = "Detection note";
-    const sourceDetail = document.createElement("dd");
-    const source = incident.source || "rule";
-    sourceDetail.textContent = source === "hybrid"
-      ? "Rules and the model agree"
-      : source === "ml"
-        ? "Found by the model only"
-        : "Found by rules only";
-    elements.detailFields.append(sourceNote, sourceDetail);
 
     if (typeof elements.detailDialog.showModal === "function") {
       elements.detailDialog.showModal();
     } else {
       elements.detailDialog.setAttribute("open", "");
     }
+  }
+
+  function renderInvestigation(incident, detection = null) {
+    const source = detection?.source || incident.source || "rule";
+    const label = detection?.ml_label ?? incident.ml_label;
+    const score = detection?.ml_score ?? incident.ml_score;
+    const reason = detection?.reason || incident.reason || incident.action_reason;
+
+    elements.investigationSummary.textContent = reason || "No classifier reason was returned for this detection.";
+    elements.investigationModel.textContent = label !== null && label !== undefined
+      ? `LSTM output: ${readable(label)} · anomaly score ${score === null || score === undefined ? "unavailable" : Number(score).toFixed(2)}`
+      : "LSTM output is unavailable for this incident.";
+    elements.investigationSourceNote.textContent = source === "hybrid"
+      ? "A rule matched and the LSTM score crossed the hybrid threshold."
+      : source === "ml"
+        ? "The LSTM score crossed threshold without a rule match."
+        : score === null || score === undefined
+          ? "Found by rules; no usable ML score was recorded."
+          : "A rule matched; the LSTM score stayed below the hybrid threshold.";
+    elements.investigationSourceNote.className = `investigation-source-note source-note-${source}`;
   }
 
   function renderIncidents(incidents) {

@@ -428,9 +428,14 @@ td:last-child { border-radius: 0 13px 13px 0; }
 .detail-fields { display: grid; grid-template-columns: minmax(120px, .7fr) 1.3fr; gap: 0; margin: 0; }
 .detail-fields dt,.detail-fields dd { margin: 0; padding: 9px 7px; border-bottom: 1px solid var(--line); font-size: 12px; overflow-wrap: anywhere; }
 .detail-fields dt { color: var(--muted); text-transform: capitalize; }
-.investigation-placeholder { margin-top: 18px; padding: 15px; border-radius: 16px; background: var(--soft); }
+.investigation-placeholder { margin-top: 18px; padding: 17px; border-radius: 16px; background: var(--soft); }
 .investigation-placeholder h3 { margin: 0 0 5px; font: 400 22px var(--serif); }
-.investigation-placeholder p:last-child { margin: 0; color: var(--muted); font-size: 12px; }
+.investigation-reason { margin: 0 0 10px; color: var(--ink); font-size: 13px; line-height: 1.55; }
+.investigation-model { margin: 0 0 12px; color: var(--muted); font: 11px var(--mono); }
+.investigation-source-note { display: inline-flex; padding: 6px 10px; border-radius: 999px; background: var(--line); color: var(--muted); font-size: 10px; font-weight: 500; }
+.investigation-source-note.source-note-hybrid { background: #d9f2e4; color: var(--green); }
+.investigation-source-note.source-note-ml { background: #eee7fa; color: var(--purple); }
+.investigation-source-note.source-note-rule { background: #e1ebf7; color: var(--blue); }
 .footer { display: flex; justify-content: space-between; gap: 12px; padding: 22px 2px 0; color: var(--muted); font: 10px var(--mono); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 

@@ -166,7 +166,13 @@
             <button class="dialog-close" id="detail-close" type="button" aria-label="Close incident details">×</button>
           </div>
           <dl class="detail-fields" id="detail-fields"></dl>
-          <section class="investigation-placeholder"><p class="eyebrow">EXPLANATION</p><h3>Investigation</h3><p>Investigation explanation will be added on Day 3.</p></section>
+          <section class="investigation-placeholder" aria-labelledby="investigation-title">
+            <p class="eyebrow">EXPLANATION</p>
+            <h3 id="investigation-title">Investigation</h3>
+            <p class="investigation-reason" id="investigation-summary">Open an incident to see its detection explanation.</p>
+            <p class="investigation-model" id="investigation-model">Model output will appear here when available.</p>
+            <span class="investigation-source-note" id="investigation-source-note">Waiting for incident details</span>
+          </section>
         </dialog>
       </main>
 
