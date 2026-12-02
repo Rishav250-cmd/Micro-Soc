@@ -4,7 +4,7 @@ from response_agent.state import AgentState
 
 
 def call_mcp_tool(action: str, payload: dict) -> dict:
-    """Call Rishav's MCP tool endpoint (or return a simulated result in mock mode)."""
+    """Call Rishav's HTTP MCP tool endpoint (or return simulated output in mock mode)."""
     if USE_MOCK_MCP:
         return {
             "status": "success",
@@ -17,9 +17,11 @@ def call_mcp_tool(action: str, payload: dict) -> dict:
         response = client.post(f"{MCP_SERVER_URL}/{action}", json=payload)
         response.raise_for_status()
         data = response.json()
-        # Verify the MCP tool actually reported success
+        # Rishav's ToolResult returns HTTP 200 with status="failed" on tool errors
         if data.get("status") == "failed":
-            raise RuntimeError(data.get("error", "MCP tool reported execution failure"))
+            raise RuntimeError(
+                data.get("message") or data.get("details") or "MCP tool execution failed"
+            )
         return data
 
 
