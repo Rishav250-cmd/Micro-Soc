@@ -5,8 +5,11 @@ Hybrid intrusion detection API combining a deterministic rule fast-path with a 2
 ## Files
 - `ml/features.py` — Extracts 10 numerical features per log (with URL decoding) and tracks per-IP `time_diff`.
 - `ml/rules.py` — Fast-path signature checks (`sqli`, `xss`) and per-IP sliding-window counters (`brute_force`: 5 `401`s in 10s, `traffic_spike`: 15 requests in 5s).
-- `ml/detector.py` — Updates per-IP 3-step `deque` history, short-circuits on rule hits, and runs LSTM inference otherwise.
-- `ml/api.py` — FastAPI server loading artifacts from `ml/artifacts/` at startup.
+- `ml/detector.py` — Updates per-IP 3-step `deque` history, optionally short-circuits on rule hits (`use_rules=True`), runs LSTM inference, computes anomaly `score` (`1 - P(normal)`), applies 10s per-IP alert cooldown, and exposes stateless inference.
+- `ml/api.py` — FastAPI server loading artifacts from `ml/artifacts/` at startup on port `8002`.
+- `ml/retrain.py` — Offline fine-tuning script (`lr=1e-4`, 3 epochs) that adapts `microsoc_lstm.keras` on analyst corrections from `ml/feedback_logs.csv` with automatic model backup.
+- `ml/train_microsoc_lstm.ipynb` — Training notebook with IP-based split, seed, and evaluation outputs.
+- `ml/test_api.py` — End-to-end API verification script.
 
 ## Setup & Run
 From the repo root (`Micro-Soc/`):
@@ -15,11 +18,25 @@ From the repo root (`Micro-Soc/`):
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-uvicorn ml.api:app --reload --port 8000
+uvicorn ml.api:app --reload --port 8002
 ```
 
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- Run tests (in a second terminal while server is running): `python test_api.py`
+- Swagger UI: `http://127.0.0.1:8002/docs`
+- Run tests (in a second terminal while server is running): `python ml/test_api.py`
+
+## Model & Evaluation
+- **Architecture:** 2-layer LSTM `(128, 64)` over 3-step per-IP windows (`10` engineered features)
+- **Split & Reproducibility:** IP-based train/test split (no random row shuffle, zero IP leakage), `seed=42`
+
+| Class | Precision | Recall | F1-Score | Support |
+| :--- | :---: | :---: | :---: | :---: |
+| `brute_force` | 1.0000 | 1.0000 | 1.0000 | 24 |
+| `normal` | 0.9994 | 1.0000 | 0.9997 | 1,623 |
+| `sqli` | 1.0000 | 0.9931 | 0.9965 | 288 |
+| `traffic_spike` | 0.9958 | 0.9958 | 0.9958 | 240 |
+| `xss` | 0.9928 | 0.9964 | 0.9946 | 277 |
+| **Macro Avg** | **0.9976** | **0.9971** | **0.9973** | **2,452** |
+| **Accuracy** | | | **0.9984** | **2,452** |
 
 ## Endpoints
 
@@ -28,7 +45,12 @@ uvicorn ml.api:app --reload --port 8000
 {"status": "ok", "model_loaded": true}
 ```
 
-### `POST /predict`
+### `GET /metrics`
+Returns live in-memory counters: `total_logs_scanned`, `detections_by_class`, `detections_by_source`, `downgraded_false_positives`, `suppressed_alerts`, and `avg_latency_ms`.
+
+### `POST /predict?use_rules=true`
+Pass `?use_rules=false` to bypass `ml/rules.py` and run pure LSTM inference (recommended when integrating with an external backend rule engine).
+
 **Request:**
 ```json
 {
@@ -45,15 +67,39 @@ uvicorn ml.api:app --reload --port 8000
 ```json
 {
   "attack_type": "sqli",
-  "confidence": 0.98,
+  "confidence": 0.96,
+  "score": 0.96,
+  "probabilities": {
+    "brute_force": 0.0,
+    "normal": 0.0,
+    "sqli": 0.96,
+    "traffic_spike": 0.0,
+    "xss": 0.0
+  },
   "severity": "high",
   "source": "rule",
+  "suppressed": false,
   "reason": "matched sqli pattern: or 1=1"
 }
 ```
 - `attack_type`: `normal`, `sqli`, `xss`, `brute_force`, `traffic_spike`
+- `score`: anomaly score (`1 - P(normal)`) in `[0.0, 1.0]`
+- `probabilities`: full 5-class probability distribution
 - `severity`: `none`, `medium`, `high`
 - `source`: `rule` or `lstm`
+- `suppressed`: `true` if the same `(ip, attack_type)` alerted within the last 10s
 
-### `POST /predict_batch`
+### `POST /predict_batch?use_rules=true`
 Send `{"logs": [ ... ]}` to receive `{"results": [ ... ]}`.
+
+### `POST /predict_stateless`
+Stateless LSTM inference on the last 1–3 logs of a single IP (`{"logs": [ ... ]}`) without mutating server-side IP memory. Returns the same response schema as `/predict` with `"source": "lstm"`.
+
+### `POST /feedback`
+Appends an analyst-corrected log (all 6 `LogEntry` fields + `true_label`) to `ml/feedback_logs.csv`.
+
+## Adaptive Retraining
+Fine-tune `microsoc_lstm.keras` on collected feedback (creates a one-time backup at `ml/artifacts/microsoc_lstm_backup.keras`):
+```powershell
+python -m ml.retrain
+```
