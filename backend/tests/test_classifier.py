@@ -16,7 +16,7 @@ class MockResponse:
         return self.payload
 
 
-def test_ml_success_uses_lstm_and_anomaly_score(monkeypatch):
+def test_ml_success_uses_lstm_and_attack_probability(monkeypatch):
     calls = []
     monkeypatch.setattr(classifier, "ML_ENABLED", True)
     monkeypatch.setattr(
@@ -26,7 +26,7 @@ def test_ml_success_uses_lstm_and_anomaly_score(monkeypatch):
             "attack_type": "sql_injection",
             "confidence": 0.96,
             "score": 0.68,
-            "probabilities": {"sql_injection": 0.96},
+            "probabilities": {"sql_injection": 0.74},
             "reason": "SQL pattern",
             "source": "lstm",
         }),
@@ -37,7 +37,7 @@ def test_ml_success_uses_lstm_and_anomaly_score(monkeypatch):
     assert result == {
         "available": True,
         "ml_label": "sqli",
-        "ml_score": 0.68,
+        "ml_score": 0.74,
         "reason": "SQL pattern",
         "source": "lstm",
     }
@@ -45,7 +45,7 @@ def test_ml_success_uses_lstm_and_anomaly_score(monkeypatch):
     assert calls[0][1]["timeout"] == classifier.ML_TIMEOUT
 
 
-def test_normal_uses_anomaly_score(monkeypatch):
+def test_normal_uses_one_minus_confidence(monkeypatch):
     monkeypatch.setattr(classifier, "ML_ENABLED", True)
     monkeypatch.setattr(
         classifier.httpx,
@@ -53,7 +53,7 @@ def test_normal_uses_anomaly_score(monkeypatch):
         lambda *args, **kwargs: MockResponse({
             "attack_type": "normal",
             "confidence": 0.92,
-            "score": 0.08,
+            "score": 0.99,
             "source": "lstm",
         }),
     )
@@ -65,14 +65,15 @@ def test_normal_uses_anomaly_score(monkeypatch):
 
 
 def test_list_reason_and_misspelled_source_are_supported(monkeypatch):
+    calls = []
     monkeypatch.setattr(classifier, "ML_ENABLED", True)
     monkeypatch.setattr(
         classifier.httpx,
         "post",
-        lambda *args, **kwargs: MockResponse({
+        lambda *args, **kwargs: calls.append((args, kwargs)) or MockResponse({
             "attack_type": "xss",
             "confidence": 0.8,
-            "score": 0.8,
+            "probabilities": {"xss": 0.63},
             "reason": ["script tag", "untrusted input"],
             "souce": "lstm",
         }),
@@ -81,8 +82,11 @@ def test_list_reason_and_misspelled_source_are_supported(monkeypatch):
     result = classifier.get_ml_result([{"time": "2026-12-02T10:00:00Z", "ip": "10.0.0.1"}])
 
     assert result["available"] is True
+    assert result["ml_score"] == 0.63
     assert result["reason"] == "script tag; untrusted input"
     assert result["source"] == "lstm"
+    assert calls[0][0][0].endswith("/predict_stateless")
+    assert calls[0][1]["json"] == {"logs": [{"time": "2026-12-02T10:00:00Z", "ip": "10.0.0.1"}]}
 
 
 def test_timeout_returns_unavailable_and_does_not_raise(monkeypatch):

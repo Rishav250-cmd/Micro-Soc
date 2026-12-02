@@ -50,7 +50,7 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
             raise ValueError("ML response must be a JSON object")
 
         # Only accept LSTM output; the ML service's own rule results are ignored.
-        source = result.get("source", result.get("souce"))
+        source = result.get("source") or result.get("souce")
         if not isinstance(source, str) or source.lower() != "lstm":
             logger.warning("Ignoring ML result with non-LSTM source: %r", source)
             return _unavailable()
@@ -62,10 +62,22 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
         if label == "sql_injection":
             label = "sqli"
 
-        score = result.get("score")
-        if score is None:
-            raise ValueError("ML response is missing anomaly score")
-        score = float(score)
+        probabilities = result.get("probabilities") or {}
+        confidence = result.get("confidence")
+        if label == "normal":
+            normal_confidence = confidence
+            if normal_confidence is None:
+                normal_confidence = probabilities.get("normal")
+            if normal_confidence is None:
+                raise ValueError("ML response is missing normal confidence")
+            score = 1.0 - float(normal_confidence)
+        else:
+            # Read the class probability, with confidence as the service fallback.
+            service_label = "sql_injection" if label == "sqli" else label
+            score = probabilities.get(label, probabilities.get(service_label, confidence))
+            if score is None:
+                raise ValueError("ML response is missing attack probability")
+            score = float(score)
 
         if not 0.0 <= score <= 1.0:
             raise ValueError("ML score must be between 0 and 1")
