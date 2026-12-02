@@ -56,6 +56,11 @@
     return getJson("/ml/status");
   }
 
+  async function getDetection(id) {
+    if (USE_FAKE_DATA) return null;
+    return getJson(`/detections/${encodeURIComponent(id)}`);
+  }
+
   window.MicroSOCAPI = Object.freeze({
     BASE_URL,
     USE_FAKE_DATA,
@@ -63,5 +68,6 @@
     getStats,
     getPending,
     getMlStatus,
+    getDetection,
   });
 })(window);

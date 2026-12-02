@@ -9,6 +9,9 @@
     executed: document.getElementById("executed-count"),
     failed: document.getElementById("failed-count"),
     highCritical: document.getElementById("high-critical-count"),
+    hybrid: document.getElementById("hybrid-count"),
+    mlOnly: document.getElementById("ml-only-count"),
+    averageMlScore: document.getElementById("average-ml-score"),
     eventsTotal: document.getElementById("events-total"),
     showingCount: document.getElementById("showing-count"),
     incidentsBody: document.getElementById("incidents-body"),
@@ -16,12 +19,14 @@
     attackFilter: document.getElementById("filter-attack"),
     severityFilter: document.getElementById("filter-severity"),
     statusFilter: document.getElementById("filter-status"),
+    sourceFilter: document.getElementById("filter-source"),
     ipFilter: document.getElementById("filter-ip"),
     clearFilters: document.getElementById("clear-filters"),
     approvalsTotal: document.getElementById("approvals-total"),
     approvalList: document.getElementById("approval-list"),
     pageError: document.getElementById("page-error"),
     connectionStatus: document.getElementById("connection-status"),
+    mlStatusChip: document.getElementById("ml-status-chip"),
     dataMode: document.getElementById("data-mode"),
     detailDialog: document.getElementById("incident-dialog"),
     detailTitle: document.getElementById("detail-title"),
@@ -31,6 +36,8 @@
     attackChartFallback: document.getElementById("attack-chart-fallback"),
     severityChart: document.getElementById("severity-chart"),
     severityChartFallback: document.getElementById("severity-chart-fallback"),
+    sourceChart: document.getElementById("source-chart"),
+    sourceChartFallback: document.getElementById("source-chart-fallback"),
     autoRefresh: document.getElementById("auto-refresh-toggle"),
     lastUpdated: document.getElementById("last-updated"),
   };
@@ -61,6 +68,7 @@
   let allIncidents = [];
   let attackChartInstance = null;
   let severityChartInstance = null;
+  let sourceChartInstance = null;
   let refreshTimer = null;
   let isLoading = false;
   let lastRenderedRows = null;
@@ -99,6 +107,7 @@
   function renderCounters(incidents, stats) {
     const byStatus = stats.by_status || {};
     const bySeverity = stats.by_severity || {};
+    const bySource = stats.by_source || {};
     const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
     elements.total.textContent = total;
     elements.open.textContent = byStatus.open || 0;
@@ -106,6 +115,12 @@
     elements.executed.textContent = byStatus.executed || 0;
     elements.failed.textContent = byStatus.failed || 0;
     elements.highCritical.textContent = (bySeverity.high || 0) + (bySeverity.critical || 0);
+    elements.hybrid.textContent = bySource.hybrid || 0;
+    elements.mlOnly.textContent = bySource.ml || 0;
+    const averageMlScore = stats.avg_ml_score;
+    elements.averageMlScore.textContent = averageMlScore === null || averageMlScore === undefined
+      ? "—"
+      : Number(averageMlScore).toFixed(2);
     elements.eventsTotal.textContent = `${incidents.length} events`;
   }
 
@@ -134,6 +149,7 @@
   function renderCharts(stats) {
     const attacks = stats.by_attack_type || {};
     const severities = stats.by_severity || {};
+    const sources = stats.by_source || {};
     const attackLabels = [
       ["sqli", "SQL injection"],
       ["xss", "XSS"],
@@ -149,8 +165,10 @@
 
     if (attackChartInstance) attackChartInstance.destroy();
     if (severityChartInstance) severityChartInstance.destroy();
+    if (sourceChartInstance) sourceChartInstance.destroy();
     attackChartInstance = null;
     severityChartInstance = null;
+    sourceChartInstance = null;
 
     if (typeof window.Chart !== "function") {
       showChartFallback(
@@ -162,6 +180,11 @@
         elements.severityChart,
         elements.severityChartFallback,
         `Chart.js is unavailable. ${countSummary(severities, severityLabels)}.`,
+      );
+      showChartFallback(
+        elements.sourceChart,
+        elements.sourceChartFallback,
+        `Chart.js is unavailable. ${countSummary(sources, [["rule", "Rule"], ["ml", "ML"], ["hybrid", "Hybrid"]])}.`,
       );
       return;
     }
@@ -225,6 +248,34 @@
     if (!severityChartInstance) {
       elements.severityChartFallback.textContent = `Chart unavailable. ${countSummary(severities, severityLabels)}.`;
     }
+
+    sourceChartInstance = showChart(elements.sourceChart, elements.sourceChartFallback, {
+      type: "doughnut",
+      data: {
+        labels: ["Rule", "ML", "Hybrid"],
+        datasets: [{
+          data: [sources.rule || 0, sources.ml || 0, sources.hybrid || 0],
+          backgroundColor: ["#72a9ff", "#b39bff", "#55d6a0"],
+          borderColor: "#111a2d",
+          borderWidth: 3,
+          hoverOffset: 5,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "66%",
+        plugins: {
+          legend: {
+            position: "bottom",
+            labels: { color: textColor, usePointStyle: true, boxWidth: 8, padding: 18 },
+          },
+        },
+      },
+    });
+    if (!sourceChartInstance) {
+      elements.sourceChartFallback.textContent = `Chart unavailable. ${countSummary(sources, [["rule", "Rule"], ["ml", "ML"], ["hybrid", "Hybrid"]])}.`;
+    }
   }
 
   function openDetails(incident) {
@@ -253,6 +304,32 @@
       detail.textContent = value === null || value === undefined ? "—" : String(value);
       elements.detailFields.append(label, detail);
     });
+
+    const reasonLabel = document.createElement("dt");
+    reasonLabel.textContent = "Combined reason";
+    const reasonDetail = document.createElement("dd");
+    reasonDetail.textContent = incident.action_reason || incident.reason || "Loading detection reason…";
+    elements.detailFields.append(reasonLabel, reasonDetail);
+    if (incident.detection_id && !window.MicroSOCAPI.USE_FAKE_DATA) {
+      window.MicroSOCAPI.getDetection(incident.detection_id)
+        .then((detection) => {
+          if (detection && detection.reason && elements.detailTitle.textContent === incident.code) {
+            reasonDetail.textContent = detection.reason;
+          }
+        })
+        .catch((error) => console.warn("Detection reason is unavailable:", error));
+    }
+
+    const sourceNote = document.createElement("dt");
+    sourceNote.textContent = "Detection note";
+    const sourceDetail = document.createElement("dd");
+    const source = incident.source || "rule";
+    sourceDetail.textContent = source === "hybrid"
+      ? "Rules and the model agree"
+      : source === "ml"
+        ? "Found by the model only"
+        : "Found by rules only";
+    elements.detailFields.append(sourceNote, sourceDetail);
 
     if (typeof elements.detailDialog.showModal === "function") {
       elements.detailDialog.showModal();
@@ -296,6 +373,29 @@
       approvalCell.appendChild(makePill(incident.approval, "approval"));
       const statusCell = document.createElement("td");
       statusCell.appendChild(makePill(incident.status, "status"));
+      const sourceCell = document.createElement("td");
+      sourceCell.appendChild(makePill(incident.source || "rule", "source"));
+      const mlScoreCell = document.createElement("td");
+      mlScoreCell.className = "ml-score-cell";
+      const mlScore = Number(incident.ml_score);
+      if (incident.ml_score === null || incident.ml_score === undefined || !Number.isFinite(mlScore)) {
+        mlScoreCell.textContent = "—";
+      } else {
+        const scoreBar = document.createElement("span");
+        scoreBar.className = "ml-score-bar";
+        scoreBar.setAttribute("role", "meter");
+        scoreBar.setAttribute("aria-valuemin", "0");
+        scoreBar.setAttribute("aria-valuemax", "1");
+        scoreBar.setAttribute("aria-valuenow", String(Math.max(0, Math.min(1, mlScore))));
+        scoreBar.setAttribute("aria-label", `ML score ${mlScore.toFixed(2)}`);
+        const scoreFill = document.createElement("span");
+        scoreFill.style.width = `${Math.max(0, Math.min(100, mlScore * 100))}%`;
+        scoreBar.appendChild(scoreFill);
+        const scoreNumber = document.createElement("span");
+        scoreNumber.className = "ml-score-number";
+        scoreNumber.textContent = mlScore.toFixed(2);
+        mlScoreCell.append(scoreBar, scoreNumber);
+      }
 
       row.append(
         timeCell,
@@ -307,10 +407,8 @@
         makeCell(readable(incident.action)),
         approvalCell,
         statusCell,
-        makeCell(readable(incident.source), "source-cell"),
-        makeCell(incident.ml_score === null || incident.ml_score === undefined
-          ? "—"
-          : Number(incident.ml_score).toFixed(2), "score-cell"),
+        sourceCell,
+        mlScoreCell,
       );
       elements.incidentsBody.appendChild(row);
     });
@@ -320,12 +418,14 @@
     const attackType = elements.attackFilter.value;
     const severity = elements.severityFilter.value;
     const status = elements.statusFilter.value;
+    const source = elements.sourceFilter.value;
     const ipSearch = elements.ipFilter.value.trim().toLowerCase();
 
     const filtered = allIncidents
       .filter((incident) => attackType === "all" || incident.attack_type === attackType)
       .filter((incident) => severity === "all" || incident.severity === severity)
       .filter((incident) => status === "all" || incident.status === status)
+      .filter((incident) => source === "all" || (incident.source || "rule") === source)
       .filter((incident) => !ipSearch || String(incident.ip).toLowerCase().includes(ipSearch))
       .sort((left, right) => new Date(right.created_at) - new Date(left.created_at));
 
@@ -422,7 +522,10 @@
         ? "connection-indicator connection-demo"
         : "connection-indicator connection-live";
       elements.connectionStatus.lastElementChild.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "Offline demo" : "Live";
-      if (!window.MicroSOCAPI.USE_FAKE_DATA && mlStatus.enabled && !mlStatus.reachable) {
+      const mlOnline = Boolean(mlStatus && mlStatus.enabled && mlStatus.reachable);
+      elements.mlStatusChip.className = `ml-status-chip ${mlOnline ? "ml-online" : "ml-offline"}`;
+      elements.mlStatusChip.textContent = mlOnline ? "ML online" : "ML offline (rules only)";
+      if (!window.MicroSOCAPI.USE_FAKE_DATA && mlStatus && mlStatus.enabled && !mlStatus.reachable) {
         elements.dataMode.textContent = "LIVE API · ML OFFLINE";
       } else if (!window.MicroSOCAPI.USE_FAKE_DATA && !mlStatus) {
         elements.dataMode.textContent = "LIVE API · ML STATUS UNAVAILABLE";
@@ -430,6 +533,8 @@
     } catch (error) {
       elements.connectionStatus.className = "connection-indicator connection-offline";
       elements.connectionStatus.lastElementChild.textContent = "Backend offline";
+      elements.mlStatusChip.className = "ml-status-chip ml-offline";
+      elements.mlStatusChip.textContent = "ML offline (rules only)";
       elements.dataMode.textContent = "BACKEND OFFLINE";
       elements.pageError.hidden = false;
       elements.pageError.textContent = error.message || "Dashboard data could not be loaded.";
@@ -452,7 +557,7 @@
     }
   }
 
-  [elements.attackFilter, elements.severityFilter, elements.statusFilter].forEach((filter) => {
+  [elements.attackFilter, elements.severityFilter, elements.statusFilter, elements.sourceFilter].forEach((filter) => {
     filter.addEventListener("change", applyFilters);
   });
   elements.ipFilter.addEventListener("input", applyFilters);
@@ -460,6 +565,7 @@
     elements.attackFilter.value = "all";
     elements.severityFilter.value = "all";
     elements.statusFilter.value = "all";
+    elements.sourceFilter.value = "all";
     elements.ipFilter.value = "";
     applyFilters();
   });

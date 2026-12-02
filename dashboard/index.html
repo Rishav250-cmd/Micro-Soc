@@ -22,6 +22,7 @@
         </a>
         <div class="topbar-right">
           <span class="connection-indicator" id="connection-status" aria-live="polite"><span></span><span>Checking</span></span>
+          <span class="ml-status-chip" id="ml-status-chip" aria-live="polite">ML status checking</span>
           <span class="data-mode" id="data-mode">LIVE API</span>
         </div>
       </header>
@@ -74,6 +75,21 @@
             <strong class="counter-value" id="high-critical-count">—</strong>
             <span class="counter-note">Elevated severity</span>
           </article>
+          <article class="counter-card">
+            <div class="counter-top"><span class="counter-icon icon-hybrid">↔</span><span class="counter-label">Hybrid detections</span></div>
+            <strong class="counter-value" id="hybrid-count">—</strong>
+            <span class="counter-note">Rules and model</span>
+          </article>
+          <article class="counter-card">
+            <div class="counter-top"><span class="counter-icon icon-ml">◉</span><span class="counter-label">ML-only detections</span></div>
+            <strong class="counter-value" id="ml-only-count">—</strong>
+            <span class="counter-note">Model without a rule hit</span>
+          </article>
+          <article class="counter-card">
+            <div class="counter-top"><span class="counter-icon icon-score">∿</span><span class="counter-label">Average ML score</span></div>
+            <strong class="counter-value" id="average-ml-score">—</strong>
+            <span class="counter-note">Across scored incidents</span>
+          </article>
         </section>
 
         <section class="charts-grid" aria-label="Incident summaries">
@@ -99,6 +115,18 @@
             <div class="chart-area chart-area-doughnut">
               <canvas id="severity-chart" aria-label="Doughnut chart of incidents by severity" role="img"></canvas>
               <p class="chart-fallback" id="severity-chart-fallback" aria-live="polite" hidden></p>
+            </div>
+          </article>
+          <article class="panel chart-panel" aria-labelledby="source-chart-title">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">DETECTION SOURCE</p>
+                <h2 id="source-chart-title">Detections by source</h2>
+              </div>
+            </div>
+            <div class="chart-area chart-area-doughnut">
+              <canvas id="source-chart" aria-label="Doughnut chart of detections by source" role="img"></canvas>
+              <p class="chart-fallback" id="source-chart-fallback" aria-live="polite" hidden></p>
             </div>
           </article>
         </section>
@@ -143,6 +171,15 @@
                     <option value="executed">Executed</option>
                     <option value="failed">Failed</option>
                     <option value="closed">Closed</option>
+                  </select>
+                </label>
+                <label class="filter-field">
+                  <span>Source</span>
+                  <select id="filter-source" aria-label="Filter by detection source">
+                    <option value="all">All sources</option>
+                    <option value="rule">Rule</option>
+                    <option value="ml">ML</option>
+                    <option value="hybrid">Hybrid</option>
                   </select>
                 </label>
                 <label class="filter-field ip-filter">
