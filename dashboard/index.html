@@ -68,20 +68,61 @@
               </div>
               <span class="panel-count" id="events-total">40 events</span>
             </div>
+            <div class="table-controls">
+              <div class="filters" aria-label="Filter incidents">
+                <label class="filter-field">
+                  <span>Attack type</span>
+                  <select id="filter-attack" aria-label="Filter by attack type">
+                    <option value="all">All attack types</option>
+                    <option value="sqli">SQLi</option>
+                    <option value="xss">XSS</option>
+                    <option value="brute_force">Brute force</option>
+                    <option value="traffic_spike">Traffic spike</option>
+                  </select>
+                </label>
+                <label class="filter-field">
+                  <span>Severity</span>
+                  <select id="filter-severity" aria-label="Filter by severity">
+                    <option value="all">All severities</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="critical">Critical</option>
+                  </select>
+                </label>
+                <label class="filter-field">
+                  <span>Status</span>
+                  <select id="filter-status" aria-label="Filter by status">
+                    <option value="all">All statuses</option>
+                    <option value="open">Open</option>
+                    <option value="pending_approval">Pending approval</option>
+                    <option value="executed">Executed</option>
+                    <option value="failed">Failed</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </label>
+                <label class="filter-field ip-filter">
+                  <span>IP search</span>
+                  <input id="filter-ip" type="search" placeholder="Search IP address" autocomplete="off">
+                </label>
+                <button class="clear-filters" id="clear-filters" type="button">Clear filters</button>
+              </div>
+              <p class="showing-count" id="showing-count" aria-live="polite">Showing 40 of 40</p>
+            </div>
             <div class="table-wrap">
               <table>
                 <caption class="visually-hidden">Recent MicroSOC security incidents</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Incident</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">IP</th>
                     <th scope="col">Attack type</th>
-                    <th scope="col">IP address</th>
                     <th scope="col">Severity</th>
                     <th scope="col">Score</th>
                     <th scope="col">Action</th>
                     <th scope="col">Approval</th>
                     <th scope="col">Status</th>
-                    <th scope="col">Created</th>
                   </tr>
                 </thead>
                 <tbody id="incidents-body"></tbody>
@@ -103,6 +144,22 @@
           </aside>
         </section>
         <p class="error-message" id="page-error" role="alert" hidden></p>
+
+        <dialog class="detail-dialog" id="incident-dialog" aria-labelledby="detail-title">
+          <div class="detail-heading">
+            <div>
+              <p class="eyebrow">INCIDENT DETAILS</p>
+              <h2 id="detail-title">Incident</h2>
+            </div>
+            <button class="dialog-close" id="detail-close" type="button" aria-label="Close incident details">×</button>
+          </div>
+          <dl class="detail-fields" id="detail-fields"></dl>
+          <section class="investigation-placeholder" aria-labelledby="investigation-title">
+            <p class="eyebrow">EXPLANATION</p>
+            <h3 id="investigation-title">Investigation</h3>
+            <p>Investigation explanation will be added on Day 3.</p>
+          </section>
+        </dialog>
       </main>
 
       <footer class="footer">

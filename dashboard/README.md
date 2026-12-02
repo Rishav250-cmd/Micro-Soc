@@ -23,6 +23,11 @@ order, so the page works from a local file without a development server.
 are documented as commented placeholders; live requests are not wired yet.
 The planned backend base URL is `http://localhost:8000`.
 
+The events table sorts newest first. Attack type, severity, status, and IP
+filters combine, and selecting an incident row opens a detail dialog with all
+incident fields. The Investigation section is a placeholder for the Day 3
+explanation integration.
+
 Each fake incident uses the shared Incident fields: `id`, `code`, `event_id`,
 `ip`, `attack_type`, `severity`, `score`, `action`, `action_reason`, `approval`,
 `status`, `verified`, and `created_at`. The data includes the four attack types,
