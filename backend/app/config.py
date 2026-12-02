@@ -18,3 +18,6 @@ ML_ENABLED = os.getenv("ML_ENABLED", "true").strip().lower() in {"1", "true", "y
 ML_URL = os.getenv("ML_URL", "http://localhost:8002").rstrip("/")
 ML_TIMEOUT = float(os.getenv("ML_TIMEOUT", "2"))
 ML_THRESHOLD = float(os.getenv("ML_THRESHOLD", "0.6"))
+ML_MODE = os.getenv("ML_MODE", "stateful").strip().lower()
+if ML_MODE not in {"stateful", "stateless"}:
+    ML_MODE = "stateful"

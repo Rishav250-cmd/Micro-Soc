@@ -5,41 +5,19 @@ import logging
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.config import AGENT_MAX_RUNS, AUTO_RUN_AGENT
+from app.config import AGENT_MAX_RUNS, AUTO_RUN_AGENT, ML_MODE
 from app.database.db import SessionLocal, get_db
 from app.database.models import BlockedIP, Detection, Incident, LogEvent, RateLimitedIP
 from app.database.schemas import LogEventIn, LogEventOut
 from app.detection.classifier import combine, get_ml_result
 from app.detection.rules import run_all_rules
-from app.services.log_service import get_logs, save_log
+from app.services.log_service import get_ip_window, get_logs, save_log
 from app.services.agent_runner import run_agent_for_detection
 from app.services.incident_service import create_incident_from_detection
 
 router = APIRouter()
 ML_WINDOW_SIZE = 3
 logger = logging.getLogger(__name__)
-
-
-def _recent_ip_window(db: Session, log: LogEvent) -> list[dict]:
-    """Return the newest three logs for this IP in chronological order."""
-    recent = (
-        db.query(LogEvent)
-        .filter(LogEvent.ip == log.ip)
-        .order_by(LogEvent.time.desc(), LogEvent.id.desc())
-        .limit(ML_WINDOW_SIZE)
-        .all()
-    )
-    return [
-        {
-            "time": item.time.isoformat(),
-            "ip": item.ip,
-            "method": item.method,
-            "url": item.url,
-            "status": item.status,
-            "payload": item.payload,
-        }
-        for item in reversed(recent)
-    ]
 
 
 def _run_agent_for_event(event_id: int) -> None:
@@ -62,7 +40,28 @@ def _process_ml_log(event_id: int, allow_agent: bool = False) -> None:
                 return
 
             # get_ml_result applies the configured 2-second HTTP timeout.
-            ml_result = get_ml_result(_recent_ip_window(db, log))
+            if ML_MODE == "stateless":
+                ml_input = [
+                    {
+                        "time": item.time.isoformat(),
+                        "ip": item.ip,
+                        "method": item.method,
+                        "url": item.url,
+                        "status": item.status,
+                        "payload": item.payload,
+                    }
+                    for item in get_ip_window(db, log.ip, log.time, ML_WINDOW_SIZE)
+                ]
+            else:
+                ml_input = {
+                    "time": log.time.isoformat(),
+                    "ip": log.ip,
+                    "method": log.method,
+                    "url": log.url,
+                    "status": log.status,
+                    "payload": log.payload,
+                }
+            ml_result = get_ml_result(ml_input)
             existing = db.query(Detection).filter(Detection.event_id == event_id).first()
             rule_detections = []
             if existing is not None:

@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 from fastapi.encoders import jsonable_encoder
 
-from app.config import ML_ENABLED, ML_THRESHOLD, ML_TIMEOUT, ML_URL
+from app.config import ML_ENABLED, ML_MODE, ML_THRESHOLD, ML_TIMEOUT, ML_URL
 
 logger = logging.getLogger(__name__)
 
@@ -28,19 +28,24 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
 
     try:
         payload = jsonable_encoder(log_or_window)
-        if isinstance(payload, list):
-            if not payload:
+        if ML_MODE == "stateless":
+            logs = payload if isinstance(payload, list) else [payload]
+            if not logs:
                 raise ValueError("ML log window cannot be empty")
             response = httpx.post(
                 f"{ML_URL}/predict_stateless",
-                json={"logs": payload},
+                json={"logs": logs},
                 timeout=ML_TIMEOUT,
             )
         else:
+            # The stateful endpoint stores history per IP; send only this event.
+            current_log = payload[-1] if isinstance(payload, list) and payload else payload
+            if not current_log:
+                raise ValueError("ML log cannot be empty")
             response = httpx.post(
                 f"{ML_URL}/predict",
                 params={"use_rules": "false"},
-                json=payload,
+                json=current_log,
                 timeout=ML_TIMEOUT,
             )
 

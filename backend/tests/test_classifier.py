@@ -19,6 +19,7 @@ class MockResponse:
 def test_ml_success_uses_lstm_and_attack_probability(monkeypatch):
     calls = []
     monkeypatch.setattr(classifier, "ML_ENABLED", True)
+    monkeypatch.setattr(classifier, "ML_MODE", "stateful")
     monkeypatch.setattr(
         classifier.httpx,
         "post",
@@ -41,7 +42,9 @@ def test_ml_success_uses_lstm_and_attack_probability(monkeypatch):
         "reason": "SQL pattern",
         "source": "lstm",
     }
+    assert calls[0][0][0].endswith("/predict")
     assert calls[0][1]["params"] == {"use_rules": "false"}
+    assert calls[0][1]["json"] == {"time": "2026-12-02T10:00:00Z", "ip": "10.0.0.1"}
     assert calls[0][1]["timeout"] == classifier.ML_TIMEOUT
 
 
@@ -67,6 +70,7 @@ def test_normal_uses_one_minus_confidence(monkeypatch):
 def test_list_reason_and_misspelled_source_are_supported(monkeypatch):
     calls = []
     monkeypatch.setattr(classifier, "ML_ENABLED", True)
+    monkeypatch.setattr(classifier, "ML_MODE", "stateless")
     monkeypatch.setattr(
         classifier.httpx,
         "post",
@@ -87,6 +91,28 @@ def test_list_reason_and_misspelled_source_are_supported(monkeypatch):
     assert result["source"] == "lstm"
     assert calls[0][0][0].endswith("/predict_stateless")
     assert calls[0][1]["json"] == {"logs": [{"time": "2026-12-02T10:00:00Z", "ip": "10.0.0.1"}]}
+
+
+def test_stateful_mode_sends_only_the_current_log_from_a_window(monkeypatch):
+    calls = []
+    monkeypatch.setattr(classifier, "ML_ENABLED", True)
+    monkeypatch.setattr(classifier, "ML_MODE", "stateful")
+    monkeypatch.setattr(
+        classifier.httpx,
+        "post",
+        lambda *args, **kwargs: calls.append((args, kwargs)) or MockResponse({
+            "attack_type": "normal",
+            "confidence": 0.9,
+            "source": "lstm",
+        }),
+    )
+    first = {"time": "2026-12-02T10:00:00Z", "ip": "10.0.0.1"}
+    current = {"time": "2026-12-02T10:00:01Z", "ip": "10.0.0.1"}
+
+    classifier.get_ml_result([first, current])
+
+    assert calls[0][0][0].endswith("/predict")
+    assert calls[0][1]["json"] == current
 
 
 def test_timeout_returns_unavailable_and_does_not_raise(monkeypatch):

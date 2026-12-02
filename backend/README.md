@@ -15,6 +15,10 @@ uvicorn app.main:app --reload
 
 The API is available at `http://127.0.0.1:8000`. The SQLite database file `microsoc.db` is created in this directory when the app starts. Interactive API documentation is at `http://127.0.0.1:8000/docs`.
 
+## ML request mode
+
+Set `ML_MODE=stateful` to send one current log to `/predict`; the ML service keeps its per-IP history in memory. Restart the ML service before every dataset load in stateful mode to clear that history. Set `ML_MODE=stateless` to send up to three same-IP logs from the database to `/predict_stateless` in time order.
+
 ## Endpoints
 
 | Method | Path | Purpose |
