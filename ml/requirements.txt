@@ -1,7 +1,13 @@
+# ML API and inference
 fastapi
 uvicorn
 pydantic
-numpy 
+numpy
 scikit-learn
 tensorflow
 requests
+
+# Training notebook
+pandas
+matplotlib
+seaborn
