@@ -2,6 +2,7 @@ import pickle
 from collections import defaultdict,deque
 import numpy as np
 import tensorflow as tf
+import time
 
 from ml.features import extract_features,parse_timestamp
 from ml.rules import RuleEngine
@@ -13,6 +14,9 @@ SEVERITY={
     'brute_force':'medium',
     'traffic_spike':'medium'
 }
+
+CONF_THRESHOLD=0.65
+COOLDOWN_SEC=10.0
 
 class MicroSOCDetector:
     def __init__(self,artifacts_dir="ml/artifacts"):
@@ -29,6 +33,14 @@ class MicroSOCDetector:
         self.rules=RuleEngine()
         self.ip_last_time={}
         self.ip_windows=defaultdict(lambda:deque(maxlen=self.steps))
+        self.last_alert={}
+
+        self.total_logs=0
+        self.by_class={str(c): 0 for c in self.classes}
+        self.by_source={"rule":0,"lstm":0}
+        self.downgraded_fp=0
+        self.suppressed_alerts=0
+        self.total_latency_ms=0.0
 
     def _build_window(self,ip):
         win=list(self.ip_windows[ip])
@@ -37,23 +49,69 @@ class MicroSOCDetector:
             win=[np.zeros(self.n_features,dtype=np.float32)]*pad_len+win
         return np.array([win],dtype=np.float32)
 
-    def predict(self,log):
+    def _check_cooldown(self,ip,attack_type,ts):
+        if attack_type == "normal":
+            return False
+        key=(ip,attack_type)
+        prev=self.last_alert.get(key)
+        if prev is not None and (ts-prev)<COOLDOWN_SEC:
+            self.suppressed_alerts+=1
+            return True
+        self.last_alert[key]=ts
+        return False
+
+    def _explain_lstm(self,meta,conf):
+        signals=[]
+        if meta.get("sqli_hits",0)>0:
+            signals.append(f"sqli_hits={meta['sqli_hits']}")
+        if meta.get("xss_hits",0)>0:
+            signals.append(f"xss_hits={meta['xss_hits']}")
+        if meta.get("status",200)>=400:
+            signals.append(f"status={meta['status']}")
+        if meta.get("time_diff",99.0)<1.0:
+            signals.append(f"rapid_burst={meta['time_diff']}s")
+
+        detail=", ".join(signals) if signals else "normal traffic pattern"
+        return f"lstm ({conf:.2f}):{detail}"
+
+    def _record_metrics(self,attack_type,source,latency_ms):
+        self.total_logs+=1
+        self.by_class[attack_type]=self.by_class.get(attack_type,0)+1
+        self.by_source[source]+=1
+        self.total_latency_ms+=latency_ms
+
+    def get_metrics(self):
+        avg_ms=(self.total_latency_ms/self.total_logs) if self.total_logs else 0.0
+        return {
+            "total_logs_scanned":self.total_logs,
+            "detections_by_class":self.by_class,
+            "detections_by_source":self.by_source,
+            "downgraded_false_positives":self.downgraded_fp,
+            "suppressed_alerts":self.suppressed_alerts,
+            "avg_latency_ms":round(avg_ms,2),
+        }
+    def predict(self,log,use_rules=True):
+        t0=time.perf_counter()
         ip=log["ip"]
         ts=parse_timestamp(log["time"])
 
         vec,meta=extract_features(log,ts,self.ip_last_time)
         scaled=self.scaler.transform(vec)[0]
         self.ip_windows[ip].append(scaled)
-
-        rule_type,rule_conf,rule_reason=self.rules.check(log,ts)
-        if rule_type is not None:
-            return {
-                "attack_type":rule_type,
-                "confidence":round(rule_conf,4),
-                "severity":SEVERITY[rule_type],
-                "source":"rule",
-                "reason":rule_reason,
-            }
+        if use_rules:
+            rule_type,rule_conf,rule_reason=self.rules.check(log,ts)
+            if rule_type is not None:
+                suppressed=self._check_cooldown(ip,rule_type,ts)
+                latency_ms=(time.perf_counter()-t0)*1000
+                self._record_metrics(rule_type,"rule",latency_ms)
+                return {
+                    "attack_type":rule_type,
+                    "confidence":round(rule_conf,4),
+                    "severity":SEVERITY[rule_type],
+                    "source":"rule",
+                    "suppressed":suppressed,
+                    "reason":rule_reason,
+                }
 
         x=self._build_window(ip)
         probs=self.model(x,training=False).numpy()[0]
@@ -61,14 +119,69 @@ class MicroSOCDetector:
         label=str(self.classes[idx])
         conf=float(probs[idx])
 
-        reason= {
-            f"lstm ({conf:.2f}): status={meta['status']},sqli_hits={meta['sqli_hits']},xss_hits={meta['xss_hits']},time_diff={meta['time_diff']}s"
-        }
-
+        prob_map={str(c):round(float(p),4) for c,p in zip(self.classes,probs)}
+        score=round(1.0-prob_map.get("normal",0.0),4)
+        if label!="normal" and conf<CONF_THRESHOLD:
+            self.downgraded_fp+=1
+            reason=f"downgraded low-confidence {label} ({conf:.2f} < {CONF_THRESHOLD})"
+            label="normal"
+        else :
+            reason=self._explain_lstm(meta,conf)
+        suppressed=self._check_cooldown(ip,label,ts)
+        latency_ms=(time.perf_counter()-t0)*1000
+        self._record_metrics(label,"lstm",latency_ms)
         return {
             "attack_type":label,
             "confidence":round(conf,4),
+            "score":score,
+            "probabilities":prob_map,
             "severity":SEVERITY[label],
-            "souce":"lstm",
+            "source":"lstm",
+            "suppressed":suppressed,
             "reason":reason,
+        }
+
+    def predict_stateless(self,logs):
+        t0=time.perf_counter()
+        recent=logs[-self.steps:]
+        temp_last_time={}
+        win=[]
+        last_meta={}
+        for log in recent:
+            ts=parse_timestamp(log["time"])
+            vec,last_meta=extract_features(log,ts,temp_last_time)
+            scaled=self.scaler.transform(vec)[0]
+            win.append(scaled)
+        pad_len=self.steps-len(win)
+        if pad_len>0:
+            win=[np.zeros(self.n_features,dtype=np.float32)]*pad_len+win 
+
+        x=np.array([win],dtype=np.float32)
+        probs=self.model(x,training=False).numpy()[0]
+        idx=int(np.argmax(probs))
+        label=str(self.classes[idx])
+        conf=float(probs[idx])
+
+        prob_map={str(c): round(float(p),4) for c,p in zip(self.classes,probs)}
+        score=round(1.0-prob_map.get("normal",0.0),4)
+
+        if label != "normal" and conf < CONF_THRESHOLD:
+            self.downgraded_fp += 1
+            reason = f"downgraded low-confidence {label} ({conf:.2f} < {CONF_THRESHOLD})"
+            label = "normal"
+        else:
+            reason = self._explain_lstm(last_meta, conf)
+
+        latency_ms = (time.perf_counter() - t0) * 1000
+        self._record_metrics(label, "lstm", latency_ms)
+
+        return {
+            "attack_type": label,
+            "confidence": round(conf, 4),
+            "score": score,
+            "probabilities": prob_map,
+            "severity": SEVERITY[label],
+            "source": "lstm",
+            "suppressed": False,
+            "reason": reason,
         }
