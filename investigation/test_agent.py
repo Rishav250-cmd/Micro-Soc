@@ -94,6 +94,7 @@ def test_investigate_each_attack_type(
     assert isinstance(report, InvestigationOut)
     assert report.risk_level in ("high", "critical")
     assert report.confidence == 0.92
+    assert report.source == "rules"
     assert expected_text in report.explanation
     assert report.evidence
     assert report.recommended_focus

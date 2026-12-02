@@ -1,10 +1,21 @@
-"""Rule-based MicroSOC investigation summaries, ready for a future LLM step."""
+"""Rule-based and Gemini-assisted MicroSOC investigation summaries."""
 
+import json
+import os
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import unquote
 
+from investigation.evidence import build_evidence, format_evidence_lines
+from investigation.prompts import SYSTEM_PROMPT
 from investigation.schemas import AttackType, DetectionIn, InvestigationOut, Severity
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:  # pragma: no cover - environment may provide variables directly
+    pass
 
 
 ATTACK_NAMES = {
@@ -46,11 +57,74 @@ def investigate(
     detection: DetectionIn | dict[str, Any],
     related_logs: list[dict[str, Any]] | None = None,
 ) -> InvestigationOut:
-    """Use detection details and same-IP log evidence to assess risk."""
+    """Use Gemini when enabled, validating its claims against computed evidence."""
     if not isinstance(detection, DetectionIn):
         detection = DetectionIn.model_validate(detection)
 
     logs = related_logs or []
+    api_key = os.getenv("GOOGLE_API_KEY", "").strip()
+    if not _use_llm(api_key) or not api_key:
+        return _investigate_rules(detection, logs)
+
+    evidence = build_evidence(detection, logs)
+    evidence_lines = format_evidence_lines(evidence)
+    user_prompt = json.dumps(
+        {
+            "detection": detection.model_dump(),
+            "evidence_lines": evidence_lines,
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+
+    for attempt in range(2):
+        try:
+            reply = call_llm(SYSTEM_PROMPT, user_prompt)
+        except Exception:
+            # Network, SDK, and API errors use the established deterministic summary.
+            return _investigate_rules(detection, logs)
+
+        try:
+            report = InvestigationOut.model_validate_json(_strip_json_fence(reply))
+            if not all(item in evidence_lines for item in report.evidence):
+                raise ValueError("LLM returned evidence that was not supplied in the prompt")
+            return report.model_copy(update={"source": "llm"})
+        except (ValueError, TypeError):
+            if attempt == 1:
+                return _investigate_rules(detection, logs)
+
+    return _investigate_rules(detection, logs)
+
+
+def _use_llm(api_key: str) -> bool:
+    """Read USE_LLM, defaulting to enabled only when a key is configured."""
+    value = os.getenv("USE_LLM")
+    if value is None or not value.strip():
+        return bool(api_key)
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _strip_json_fence(reply: str) -> str:
+    """Allow a JSON code fence while still validating the JSON itself."""
+    if not isinstance(reply, str):
+        raise ValueError("LLM reply must be text")
+    text = reply.strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    return text
+
+
+def _investigate_rules(
+    detection: DetectionIn,
+    related_logs: list[dict[str, Any]],
+) -> InvestigationOut:
+    """Create the original Day 1 rule-based report."""
+    logs = related_logs
     same_ip_logs = [log for log in logs if log.get("ip") == detection.ip]
     matching_logs = [log for log in same_ip_logs if _matches_attack(log, detection.attack_type)]
     score = detection.score
@@ -70,6 +144,7 @@ def investigate(
         explanation=attack_detail,
         evidence=evidence,
         recommended_focus=RECOMMENDED_FOCUS[detection.attack_type],
+        source="rules",
     )
 
 
@@ -196,8 +271,46 @@ def _risk_level(severity: Severity, score: float, matching_count: int) -> Severi
 
 
 def call_llm(
-    detection: DetectionIn,
-    related_logs: list[dict[str, Any]] | None = None,
-) -> InvestigationOut:
-    """DAY 2 LLM HOOK: replace this placeholder with a structured model call."""
-    raise NotImplementedError("The LLM investigation step is planned for Day 2.")
+    system_prompt: str,
+    user_prompt: str,
+) -> str:
+    """Ask Google Gemini for JSON using the configured API key and model."""
+    api_key = os.getenv("GOOGLE_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GOOGLE_API_KEY is not configured")
+    model_name = os.getenv("LLM_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=model_name,
+            contents=user_prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_prompt,
+                temperature=0.2,
+                response_mime_type="application/json",
+            ),
+        )
+    except ImportError:
+        try:
+            import google.generativeai as genai
+        except ImportError as error:
+            raise RuntimeError(
+                "Install google-genai or google-generativeai to use Gemini"
+            ) from error
+
+        genai.configure(api_key=api_key)
+        model = genai.GenerativeModel(
+            model_name=model_name,
+            system_instruction=system_prompt,
+            generation_config={"temperature": 0.2, "response_mime_type": "application/json"},
+        )
+        response = model.generate_content(user_prompt)
+
+    text = getattr(response, "text", None)
+    if not isinstance(text, str) or not text.strip():
+        raise RuntimeError("Gemini returned an empty response")
+    return text
