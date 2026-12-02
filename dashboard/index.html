@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>MicroSOC Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Onest:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script src="fake_data.js" defer></script>
+    <script src="api.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="nav">
+        <a class="brand" href="#top" aria-label="MicroSOC Dashboard home">
+          <div class="lg" aria-hidden="true">M</div>
+          <div>
+            <b>MicroSOC</b>
+            <span>Security operations</span>
+          </div>
+        </a>
+        <div class="nr">
+          <span class="pill mon">Monitoring</span>
+          <span class="pill fk" id="data-mode">FAKE DATA</span>
+          <label class="pill sw" for="auto-refresh-toggle">
+            <input type="checkbox" id="auto-refresh-toggle" checked>
+            <i aria-hidden="true"></i>
+            Auto-refresh <span style="color:var(--mu);font-weight:400">5 sec</span>
+          </label>
+          <span class="pill" id="last-updated">Loading data</span>
+        </div>
+      </header>
+
+      <main id="top">
+        <section class="top" aria-label="Overview and incident counters">
+          <div class="hero">
+            <div class="ring" aria-label="High and critical threat percentage">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#ffffff22" stroke-width="12"/>
+                <circle id="rg" cx="60" cy="60" r="50" fill="none" stroke="#ff5a36" stroke-width="12" stroke-linecap="round"/>
+              </svg>
+              <div>
+                <span id="tl">0%</span>
+                <small>THREAT</small>
+              </div>
+            </div>
+            <div>
+              <div class="eb">Overview</div>
+              <h1>MicroSOC<br><i>Dashboard</i></h1>
+            </div>
+            <p>Review detected activity and incidents awaiting analyst approval.</p>
+          </div>
+
+          <div class="stats" id="stats" aria-label="Incident counters">
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-low);--t:var(--t-low)">▦</span>Total incidents</div>
+              <div><strong id="total-count">—</strong><br><em>All recorded events</em></div>
+            </article>
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-med);--t:var(--t-med)">◷</span>Open</div>
+              <div><strong id="open-count">—</strong><br><em>Waiting for review</em></div>
+            </article>
+            <article class="st on">
+              <div class="h"><span class="ic">⧗</span>Pending approval</div>
+              <div><strong id="pending-count">—</strong><br><em>Needs an analyst decision</em></div>
+            </article>
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-low);--t:var(--t-low)">✓</span>Executed</div>
+              <div><strong id="executed-count">—</strong><br><em>Actions completed</em></div>
+            </article>
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-crit);--t:var(--t-crit)">✕</span>Failed</div>
+              <div><strong id="failed-count">—</strong><br><em>Actions with errors</em></div>
+            </article>
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-high);--t:var(--t-high)">!</span>High + critical</div>
+              <div><strong id="high-critical-count">—</strong><br><em>Elevated severity</em></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="r2" aria-label="Incident summaries">
+          <article class="cd" aria-labelledby="attack-chart-title">
+            <div class="eb">Distribution</div>
+            <h2 id="attack-chart-title">Incidents by attack type</h2>
+            <div class="dm" id="dm"></div>
+          </article>
+
+          <article class="cd" aria-labelledby="severity-chart-title">
+            <div class="eb">Severity mix</div>
+            <h2 id="severity-chart-title">Incidents by severity</h2>
+            <div class="sg" id="sg"></div>
+            <div class="sl" id="sl"></div>
+          </article>
+        </section>
+
+        <section class="lay">
+          <section class="cd" aria-labelledby="events-title">
+            <div class="sh">
+              <div>
+                <div class="eb">Activity</div>
+                <h2 id="events-title" style="margin-bottom:16px">Recent incidents</h2>
+              </div>
+              <span class="cnt" id="events-total">0 events</span>
+            </div>
+
+            <div class="fl" aria-label="Filter incidents">
+              <label>
+                Attack type
+                <select id="filter-attack" aria-label="Filter by attack type">
+                  <option value="all">All attack types</option>
+                  <option value="sqli">SQLi</option>
+                  <option value="xss">XSS</option>
+                  <option value="brute_force">Brute force</option>
+                  <option value="traffic_spike">Traffic spike</option>
+                </select>
+              </label>
+              <label>
+                Severity
+                <select id="filter-severity" aria-label="Filter by severity">
+                  <option value="all">All severities</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </label>
+              <label>
+                Status
+                <select id="filter-status" aria-label="Filter by status">
+                  <option value="all">All statuses</option>
+                  <option value="open">Open</option>
+                  <option value="pending_approval">Pending approval</option>
+                  <option value="executed">Executed</option>
+                  <option value="failed">Failed</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </label>
+              <label>
+                IP search
+                <input id="filter-ip" type="search" placeholder="Search IP address" autocomplete="off">
+              </label>
+              <button id="clear-filters" type="button">Clear filters</button>
+              <span class="show" id="showing-count" aria-live="polite">Showing 0 of 0</span>
+            </div>
+
+            <div class="tw">
+              <table>
+                <caption class="visually-hidden">Recent MicroSOC security incidents</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">Code</th>
+                    <th scope="col">IP</th>
+                    <th scope="col">Attack type</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Approval</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="incidents-body"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <aside class="cd" aria-labelledby="approvals-title">
+            <div class="sh">
+              <div>
+                <div class="eb">Analyst queue</div>
+                <h2 id="approvals-title" style="margin-bottom:8px">Pending approvals</h2>
+              </div>
+              <span class="cnt" id="approvals-total">0</span>
+            </div>
+            <p style="margin:0 0 16px;color:var(--mu)">Review response actions waiting for a decision.</p>
+            <div id="approval-list"></div>
+          </aside>
+        </section>
+
+        <p class="err" id="page-error" role="alert" hidden></p>
+
+        <dialog class="detail-dialog" id="incident-dialog" aria-labelledby="detail-title">
+          <div class="detail-heading">
+            <div>
+              <div class="eb">Incident details</div>
+              <h2 id="detail-title">Incident</h2>
+            </div>
+            <button class="dialog-close" id="detail-close" type="button" aria-label="Close incident details">×</button>
+          </div>
+          <dl class="detail-fields" id="detail-fields"></dl>
+          <section class="investigation-placeholder" aria-labelledby="investigation-title">
+            <div class="eb">Explanation</div>
+            <h3 id="investigation-title">Investigation</h3>
+            <p>Investigation explanation will be added on Day 3.</p>
+          </section>
+        </dialog>
+      </main>
+    </div>
+  </body>
+</html>
