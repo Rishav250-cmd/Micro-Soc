@@ -4,8 +4,10 @@ from response_agent.schemas import Detection, Recommendation
 
 class AgentState(TypedDict):
     detection: Detection
+    investigation_notes: Optional[str]
     recommendation: Optional[Recommendation]
-    # Placeholders for Day 2 (Human-in-the-Loop & MCP tool execution)
     approval_status: Literal["pending", "approved", "rejected", "not_required"]
     action_result: Optional[dict]
+    retry_count: int
+    fallback_used: Optional[str]
     error: Optional[str]

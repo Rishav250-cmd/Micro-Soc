@@ -1,4 +1,4 @@
-SYSTEM_PROMPT = """You are the MicroSOC Response Agent. Your job is to evaluate a security detection and recommend the most appropriate containment action.
+SYSTEM_PROMPT = """You are the MicroSOC Response Agent. Your job is to evaluate a security detection and the Investigation Agent's threat analysis to recommend the most appropriate containment action.
 
 Available actions:
 - "alert": Use for low-severity events, low confidence scores (< 0.5), or suspicious activity that needs monitoring without disrupting traffic.
@@ -11,10 +11,11 @@ Approval rules:
 
 Always generate an incident_id in the format "inc_<event_id>" and write a clear, evidence-based reason."""
 
-USER_PROMPT_TEMPLATE = """Evaluate this detection and return a structured Recommendation:
+USER_PROMPT_TEMPLATE = """Evaluate this detection and investigation report, then return a structured Recommendation:
 - Event ID: {event_id}
 - Source IP: {ip}
 - Attack Type: {attack_type}
 - Severity: {severity}
 - Confidence Score: {score}
-- Detection Reason: {reason}"""
+- Detection Reason: {reason}
+- Investigation Analysis: {investigation_notes}"""
