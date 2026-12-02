@@ -104,9 +104,13 @@ class MicroSOCDetector:
                 suppressed=self._check_cooldown(ip,rule_type,ts)
                 latency_ms=(time.perf_counter()-t0)*1000
                 self._record_metrics(rule_type,"rule",latency_ms)
+                prob_map={str(c):(round(rule_conf,4) if str(c)==rule_type else 0.0) for c in self.classes}
                 return {
                     "attack_type":rule_type,
+                    "raw_attack_type":rule_type,
                     "confidence":round(rule_conf,4),
+                    "score":round(rule_conf,4),
+                    "probabilities":prob_map,
                     "severity":SEVERITY[rule_type],
                     "source":"rule",
                     "suppressed":suppressed,
@@ -121,6 +125,7 @@ class MicroSOCDetector:
 
         prob_map={str(c):round(float(p),4) for c,p in zip(self.classes,probs)}
         score=round(1.0-prob_map.get("normal",0.0),4)
+        raw_label=label
         if label!="normal" and conf<CONF_THRESHOLD:
             self.downgraded_fp+=1
             reason=f"downgraded low-confidence {label} ({conf:.2f} < {CONF_THRESHOLD})"
@@ -132,6 +137,7 @@ class MicroSOCDetector:
         self._record_metrics(label,"lstm",latency_ms)
         return {
             "attack_type":label,
+            "raw_attack_type":raw_label,
             "confidence":round(conf,4),
             "score":score,
             "probabilities":prob_map,
@@ -164,7 +170,7 @@ class MicroSOCDetector:
 
         prob_map={str(c): round(float(p),4) for c,p in zip(self.classes,probs)}
         score=round(1.0-prob_map.get("normal",0.0),4)
-
+        raw_label=label
         if label != "normal" and conf < CONF_THRESHOLD:
             self.downgraded_fp += 1
             reason = f"downgraded low-confidence {label} ({conf:.2f} < {CONF_THRESHOLD})"
@@ -177,6 +183,7 @@ class MicroSOCDetector:
 
         return {
             "attack_type": label,
+            "raw_attack_type":raw_label,
             "confidence": round(conf, 4),
             "score": score,
             "probabilities": prob_map,

@@ -25,18 +25,19 @@ uvicorn ml.api:app --reload --port 8002
 - Run tests (in a second terminal while server is running): `python ml/test_api.py`
 
 ## Model & Evaluation
-- **Architecture:** 2-layer LSTM `(128, 64)` over 3-step per-IP windows (`10` engineered features)
-- **Split & Reproducibility:** IP-based train/test split (no random row shuffle, zero IP leakage), `seed=42`
+- **Architecture:** 2-layer LSTM `(128, 64)` over 5-step per-IP windows (`10` engineered features)
+- **Split & Reproducibility:** 3-way IP-based split (`70%` train / `15%` val / `15%` test, zero IP leakage), `seed=42`. Model selection uses `val` (`Val Macro F1: 0.9914`); held-out `test` is evaluated once.
 
 | Class | Precision | Recall | F1-Score | Support |
 | :--- | :---: | :---: | :---: | :---: |
-| `brute_force` | 1.0000 | 1.0000 | 1.0000 | 24 |
-| `normal` | 0.9994 | 1.0000 | 0.9997 | 1,623 |
-| `sqli` | 1.0000 | 0.9931 | 0.9965 | 288 |
-| `traffic_spike` | 0.9958 | 0.9958 | 0.9958 | 240 |
-| `xss` | 0.9928 | 0.9964 | 0.9946 | 277 |
-| **Macro Avg** | **0.9976** | **0.9971** | **0.9973** | **2,452** |
-| **Accuracy** | | | **0.9984** | **2,452** |
+| `brute_force` | 1.0000 | 0.9583 | 0.9787 | 24 |
+| `normal` | 0.9935 | 1.0000 | 0.9968 | 1,230 |
+| `sqli` | 0.9897 | 1.0000 | 0.9948 | 192 |
+| `traffic_spike` | 1.0000 | 0.9708 | 0.9852 | 240 |
+| `xss` | 1.0000 | 0.9753 | 0.9875 | 81 |
+| **Macro Avg** | **0.9966** | **0.9809** | **0.9886** | **1,767** |
+| **Accuracy** | | | **0.9943** | **1,767** |
+
 
 ## Endpoints
 
@@ -103,3 +104,10 @@ Fine-tune `microsoc_lstm.keras` on collected feedback (creates a one-time backup
 ```powershell
 python -m ml.retrain
 ```
+
+## Notes for Integration & Reproducibility
+- **`score` & `raw_attack_type` semantics:**
+  - On the **LSTM path**, `score` is always the raw anomaly probability `1 - P(normal)`. If a non-normal prediction falls below `CONF_THRESHOLD` (`0.65`), `attack_type` is downgraded to `"normal"`, while `raw_attack_type` preserves the original predicted class.
+  - On the **rule path**, `score` equals the deterministic rule confidence (`0.95`–`0.98`).
+- **Label mapping:** ML outputs `sqli` (backend uses `sql_injection`); map `sqli` ↔ `sql_injection` in the backend adapter.
+- **Training environment & dataset:** Trained in Google Colab on `HttpParamsDataset` (CSIC/HTTP params dataset, external to repo) using `tensorflow`, `scikit-learn`, `pandas`, `numpy`, `matplotlib`, and `seaborn`.
