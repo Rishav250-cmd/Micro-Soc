@@ -1,9 +1,9 @@
-/* Dashboard data access for fake demos or the live backend. */
+/* Dashboard data access for live API data or an explicit offline demo. */
 (function (window) {
   "use strict";
 
-  const USE_FAKE_DATA = false;
-  const API_BASE_URL = "http://localhost:8000";
+  const BASE_URL = "http://localhost:8000";
+  const USE_FAKE_DATA = new URLSearchParams(window.location.search).get("fake") === "1";
   const fakeDataReady = USE_FAKE_DATA
     ? new Promise((resolve, reject) => {
         const script = document.createElement("script");
@@ -15,9 +15,14 @@
     : Promise.resolve();
 
   async function getJson(path) {
-    const response = await fetch(`${API_BASE_URL}${path}`);
-    if (!response.ok) throw new Error(`Request failed (${response.status}): ${path}`);
-    return response.json();
+    try {
+      const response = await fetch(`${BASE_URL}${path}`);
+      if (!response.ok) throw new Error(`Request failed (${response.status}) for ${path}`);
+      return await response.json();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not load ${path}: ${message}`);
+    }
   }
 
   async function getIncidents() {
@@ -44,10 +49,19 @@
     return getJson("/approvals/pending");
   }
 
+  async function getMlStatus() {
+    if (USE_FAKE_DATA) {
+      return { enabled: false, reachable: false, url: BASE_URL, mode: "offline demo" };
+    }
+    return getJson("/ml/status");
+  }
+
   window.MicroSOCAPI = Object.freeze({
+    BASE_URL,
     USE_FAKE_DATA,
     getIncidents,
     getStats,
     getPending,
+    getMlStatus,
   });
 })(window);

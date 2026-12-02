@@ -21,6 +21,7 @@
     approvalsTotal: document.getElementById("approvals-total"),
     approvalList: document.getElementById("approval-list"),
     pageError: document.getElementById("page-error"),
+    connectionStatus: document.getElementById("connection-status"),
     dataMode: document.getElementById("data-mode"),
     detailDialog: document.getElementById("incident-dialog"),
     detailTitle: document.getElementById("detail-title"),
@@ -62,6 +63,7 @@
   let severityChartInstance = null;
   let refreshTimer = null;
   let isLoading = false;
+  let lastRenderedRows = null;
 
   function readable(value) {
     if (value === null || value === undefined || value === "") return "—";
@@ -229,11 +231,26 @@
     elements.detailTitle.textContent = incident.code || "Incident details";
     elements.detailFields.replaceChildren();
 
-    Object.entries(incident).forEach(([field, value]) => {
+    const fields = [
+      ["code", incident.code],
+      ["ip", incident.ip],
+      ["attack_type", incident.attack_type],
+      ["severity", incident.severity],
+      ["score", incident.score],
+      ["action", incident.action],
+      ["approval", incident.approval],
+      ["status", incident.status],
+      ["verified", incident.verified],
+      ["created_at", incident.created_at],
+      ["ml_score", incident.ml_score],
+      ["ml_label", incident.ml_label],
+      ["source", incident.source],
+    ];
+    fields.forEach(([field, value]) => {
       const label = document.createElement("dt");
       label.textContent = field.replaceAll("_", " ");
       const detail = document.createElement("dd");
-      detail.textContent = value === null ? "null" : String(value);
+      detail.textContent = value === null || value === undefined ? "—" : String(value);
       elements.detailFields.append(label, detail);
     });
 
@@ -245,11 +262,16 @@
   }
 
   function renderIncidents(incidents) {
-    elements.incidentsBody.replaceChildren();
+    const rowsKey = JSON.stringify(incidents);
     elements.tableMessage.hidden = incidents.length > 0;
     elements.tableMessage.textContent = incidents.length
       ? ""
-      : "No incidents match these filters. Try changing or clearing your filters.";
+      : allIncidents.length === 0
+        ? "No incidents yet. Load logs with send_logs.py"
+        : "No incidents match these filters. Try changing or clearing your filters.";
+    if (rowsKey === lastRenderedRows) return;
+    lastRenderedRows = rowsKey;
+    elements.incidentsBody.replaceChildren();
 
     incidents.forEach((incident) => {
       const row = document.createElement("tr");
@@ -285,6 +307,10 @@
         makeCell(readable(incident.action)),
         approvalCell,
         statusCell,
+        makeCell(readable(incident.source), "source-cell"),
+        makeCell(incident.ml_score === null || incident.ml_score === undefined
+          ? "—"
+          : Number(incident.ml_score).toFixed(2), "score-cell"),
       );
       elements.incidentsBody.appendChild(row);
     });
@@ -367,13 +393,23 @@
   async function loadDashboard() {
     if (isLoading) return;
     isLoading = true;
-    elements.dataMode.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "FAKE DATA" : "LIVE API";
+    elements.dataMode.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "OFFLINE DEMO" : "LIVE API";
     try {
       const [incidents, stats, pending] = await Promise.all([
         window.MicroSOCAPI.getIncidents(),
         window.MicroSOCAPI.getStats(),
         window.MicroSOCAPI.getPending(),
       ]);
+      if (!Array.isArray(incidents) || !Array.isArray(pending)) {
+        throw new Error("Backend returned an unexpected incident or approval list.");
+      }
+      let mlStatus = null;
+      try {
+        mlStatus = await window.MicroSOCAPI.getMlStatus();
+      } catch (error) {
+        // Keep incident data visible if an older backend lacks /ml/status.
+        console.warn("ML status is unavailable:", error);
+      }
       allIncidents = incidents;
       renderCounters(incidents, stats);
       renderCharts(stats);
@@ -382,11 +418,25 @@
       elements.approvalsTotal.textContent = pending.length;
       elements.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
       elements.pageError.hidden = true;
+      elements.connectionStatus.className = window.MicroSOCAPI.USE_FAKE_DATA
+        ? "connection-indicator connection-demo"
+        : "connection-indicator connection-live";
+      elements.connectionStatus.lastElementChild.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "Offline demo" : "Live";
+      if (!window.MicroSOCAPI.USE_FAKE_DATA && mlStatus.enabled && !mlStatus.reachable) {
+        elements.dataMode.textContent = "LIVE API · ML OFFLINE";
+      } else if (!window.MicroSOCAPI.USE_FAKE_DATA && !mlStatus) {
+        elements.dataMode.textContent = "LIVE API · ML STATUS UNAVAILABLE";
+      }
     } catch (error) {
+      elements.connectionStatus.className = "connection-indicator connection-offline";
+      elements.connectionStatus.lastElementChild.textContent = "Backend offline";
+      elements.dataMode.textContent = "BACKEND OFFLINE";
       elements.pageError.hidden = false;
       elements.pageError.textContent = error.message || "Dashboard data could not be loaded.";
-      elements.tableMessage.hidden = false;
-      elements.tableMessage.textContent = "Incident data is unavailable.";
+      if (allIncidents.length === 0) {
+        elements.tableMessage.hidden = false;
+        elements.tableMessage.textContent = "Incident data is unavailable.";
+      }
     } finally {
       isLoading = false;
     }

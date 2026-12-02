@@ -21,8 +21,8 @@
           </span>
         </a>
         <div class="topbar-right">
-          <span class="connection-indicator"><span></span> Monitoring</span>
-          <span class="data-mode" id="data-mode">FAKE DATA</span>
+          <span class="connection-indicator" id="connection-status" aria-live="polite"><span></span><span>Checking</span></span>
+          <span class="data-mode" id="data-mode">LIVE API</span>
         </div>
       </header>
 
@@ -167,6 +167,8 @@
                     <th scope="col">Action</th>
                     <th scope="col">Approval</th>
                     <th scope="col">Status</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">ML score</th>
                   </tr>
                 </thead>
                 <tbody id="incidents-body"></tbody>

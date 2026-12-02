@@ -1,7 +1,7 @@
 # MicroSOC Dashboard
 
-A plain HTML, CSS, and JavaScript dashboard with no build step. It starts with
-40 deterministic fake incidents and fake stats. Chart.js is loaded from CDNJS;
+A plain HTML, CSS, and JavaScript dashboard with no build step. It loads live
+backend incidents by default. Chart.js is loaded from CDNJS;
 the charts show text summaries if that CDN cannot be reached.
 
 ## Open the dashboard
@@ -20,9 +20,9 @@ order, so the page works from a local file without a development server.
 - `getPending()` returns the backend-style pending approval items with `code`,
   `ip`, `action`, `reason`, and `severity`.
 
-`USE_FAKE_DATA` in `api.js` is `false` by default. Live requests use
-`http://localhost:8000` for `/incidents`, `/incidents/stats`, and
-`/approvals/pending`. Set the flag to `true` for the offline demo data.
+`api.js` uses `http://localhost:8000` for `/incidents`, `/incidents/stats`,
+`/approvals/pending`, and `/ml/status`. The offline demo is selected only by
+adding `?fake=1` to the dashboard URL; its script is loaded on demand.
 
 The six summary counters and both charts use `getStats()`. The attack type bar
 chart and severity doughnut chart read the backend-shaped `by_attack_type` and
@@ -47,4 +47,4 @@ The dashboard is a read-only display. Approval actions are not connected.
 ## Day 3 backend connection
 
 The fake source in `fake_data.js` stays available for offline demos. The live
-dashboard reads the `sqli` attack label used by backend incidents.
+dashboard reads the `sqli` attack label and incident fields returned by the backend.

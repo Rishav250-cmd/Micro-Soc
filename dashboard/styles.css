@@ -107,6 +107,28 @@ select {
   font-size: 12px;
 }
 
+.connection-indicator.connection-live {
+  color: var(--green);
+}
+
+.connection-indicator.connection-offline {
+  color: var(--red);
+}
+
+.connection-indicator.connection-demo {
+  color: var(--text-muted);
+}
+
+.connection-indicator.connection-demo > span:first-child {
+  background: var(--text-dim);
+  box-shadow: none;
+}
+
+.connection-indicator.connection-offline > span:first-child {
+  background: var(--red);
+  box-shadow: 0 0 12px rgba(255, 117, 133, 0.56);
+}
+
 .connection-indicator > span,
 .live-dot {
   width: 7px;
