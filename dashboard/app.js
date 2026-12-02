@@ -12,6 +12,8 @@
     hybrid: document.getElementById("hybrid-count"),
     mlOnly: document.getElementById("ml-only-count"),
     averageMlScore: document.getElementById("average-ml-score"),
+    threatRingLabel: document.getElementById("threat-ring-label"),
+    threatRingFill: document.getElementById("threat-ring-fill"),
     eventsTotal: document.getElementById("events-total"),
     showingCount: document.getElementById("showing-count"),
     incidentsBody: document.getElementById("incidents-body"),
@@ -119,7 +121,15 @@
     elements.pending.textContent = byStatus.pending_approval || 0;
     elements.executed.textContent = byStatus.executed || 0;
     elements.failed.textContent = byStatus.failed || 0;
-    elements.highCritical.textContent = (bySeverity.high || 0) + (bySeverity.critical || 0);
+    const highCritical = (bySeverity.high || 0) + (bySeverity.critical || 0);
+    elements.highCritical.textContent = highCritical;
+    const threatPercent = total ? Math.round((highCritical / total) * 100) : 0;
+    const ringLength = 2 * Math.PI * 50;
+    elements.threatRingLabel.textContent = `${threatPercent}%`;
+    elements.threatRingFill.setAttribute(
+      "stroke-dasharray",
+      `${(ringLength * threatPercent) / 100} ${ringLength}`,
+    );
     elements.hybrid.textContent = bySource.hybrid || 0;
     elements.mlOnly.textContent = bySource.ml || 0;
     const averageMlScore = stats.avg_ml_score;
@@ -194,8 +204,10 @@
       return;
     }
 
-    const textColor = "#a8b7cf";
-    const gridColor = "rgba(129, 153, 190, 0.13)";
+    const theme = window.getComputedStyle(document.documentElement);
+    const textColor = theme.getPropertyValue("--muted").trim() || "#7b786f";
+    const gridColor = theme.getPropertyValue("--line").trim() || "#ecebe6";
+    const cardColor = theme.getPropertyValue("--card").trim() || "#ffffff";
     attackChartInstance = showChart(elements.attackChart, elements.attackChartFallback, {
       type: "bar",
       data: {
@@ -233,7 +245,7 @@
         datasets: [{
           data: severityLabels.map(([key]) => severities[key] || 0),
           backgroundColor: ["#5dd6a0", "#f4d35e", "#fb923c", "#ff7585"],
-          borderColor: "#111a2d",
+          borderColor: cardColor,
           borderWidth: 3,
           hoverOffset: 5,
         }],
@@ -261,7 +273,7 @@
         datasets: [{
           data: [sources.rule || 0, sources.ml || 0, sources.hybrid || 0],
           backgroundColor: ["#72a9ff", "#b39bff", "#55d6a0"],
-          borderColor: "#111a2d",
+          borderColor: cardColor,
           borderWidth: 3,
           hoverOffset: 5,
         }],
