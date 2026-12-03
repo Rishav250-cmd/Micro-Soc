@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
-    <script src="api.js?v=20261203b" defer></script>
+    <link rel="stylesheet" href="styles.css?v=20261203d">
+    <script src="api.js?v=20261203d" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.2/chart.umd.min.js" defer></script>
-    <script src="app.js?v=20261203c" defer></script>
+    <script src="app.js?v=20261203d" defer></script>
   </head>
   <body>
     <div class="wrap">
@@ -39,7 +39,7 @@
             <div class="hero-ring" aria-label="Share of incidents rated high or critical">
               <svg viewBox="0 0 120 120" aria-hidden="true">
                 <circle class="ring-track" cx="60" cy="60" r="50"></circle>
-                <circle class="ring-progress" id="threat-ring-fill" cx="60" cy="60" r="50"></circle>
+                <circle class="ring-progress" id="threat-ring-fill" cx="60" cy="60" r="50" pathLength="100"></circle>
               </svg>
               <div class="ring-value"><strong id="threat-ring-label">—%</strong><small>HIGH + CRITICAL</small></div>
             </div>
@@ -68,8 +68,8 @@
               <strong id="executed-count">—</strong><small>Actions completed</small>
             </article>
             <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-red">×</span><span>Failed</span></div>
-              <strong id="failed-count">—</strong><small>Actions with errors</small>
+              <div class="stat-heading"><span class="stat-icon icon-red">×</span><span>Failed workflows</span></div>
+              <strong id="failed-count">—</strong><small>Response-agent or action errors</small>
             </article>
             <article class="stat-card">
               <div class="stat-heading"><span class="stat-icon icon-critical">!</span><span>High + critical</span></div>
@@ -118,7 +118,7 @@
             <form class="test-log-form" id="test-log-form">
               <div class="form-heading"><div><p class="eyebrow">QUICK TEST</p><h3>Send test log</h3></div><span class="form-note">Creates a local event</span></div>
               <div class="test-log-fields">
-                <label class="field"><span>IP</span><input id="test-log-ip" name="ip" type="text" value="198.51.100.250" required></label>
+                <label class="field"><span>IP</span><input id="test-log-ip" name="ip" type="text" value="192.0.2.250" required></label>
                 <label class="field field-url"><span>URL</span><input id="test-log-url" name="url" type="text" value="/login?user=' OR 1=1--" required></label>
                 <label class="field"><span>Payload</span><input id="test-log-payload" name="payload" type="text" placeholder="Optional request payload"></label>
                 <label class="field field-status"><span>Status</span><input id="test-log-status" name="status" type="number" min="100" max="599" value="200" required></label>
@@ -142,7 +142,7 @@
             <div class="table-wrap">
               <table>
                 <caption class="visually-hidden">Recent MicroSOC security incidents</caption>
-                <thead><tr><th scope="col">Time</th><th scope="col">Code</th><th scope="col">IP</th><th scope="col">Attack type</th><th scope="col">Severity</th><th scope="col">Score</th><th scope="col">Action</th><th scope="col">Approval</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col">ML score</th></tr></thead>
+                <thead><tr><th scope="col">Time (IST)</th><th scope="col">Code</th><th scope="col">IP</th><th scope="col">Attack type</th><th scope="col">Severity</th><th scope="col">Score</th><th scope="col">Action</th><th scope="col">Approval</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col">LSTM anomaly score</th></tr></thead>
                 <tbody id="incidents-body"></tbody>
               </table>
               <div class="table-message" id="table-message" hidden></div>

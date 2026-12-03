@@ -147,9 +147,8 @@
     const highCritical = (bySeverity.high || 0) + (bySeverity.critical || 0);
     elements.highCritical.textContent = highCritical;
     const threatPercent = total ? Math.round((highCritical / total) * 100) : 0;
-    const ringLength = 2 * Math.PI * 50;
     elements.threatRingLabel.textContent = `${threatPercent}%`;
-    elements.threatRingFill.setAttribute("stroke-dashoffset", String(ringLength * (1 - threatPercent / 100)));
+    elements.threatRingFill.setAttribute("stroke-dashoffset", String(100 - threatPercent));
     elements.ruleCount.textContent = bySource.rule || 0;
     elements.mlCount.textContent = bySource.ml || 0;
     const averageMlScore = stats.avg_ml_score;
@@ -432,6 +431,9 @@
       } else if (incident.approval === "approved" && incident.status === "executed") {
         statusPill.textContent = "Executed";
         statusPill.title = "The analyst approved the action and it completed successfully.";
+      } else if (incident.approval === "not_required" && incident.status === "failed") {
+        statusPill.textContent = "Response failed";
+        statusPill.title = "No approval decision was requested; the response agent could not propose or complete an action.";
       }
       statusCell.appendChild(statusPill);
       const sourceCell = document.createElement("td");
@@ -448,13 +450,14 @@
         scoreBar.setAttribute("aria-valuemin", "0");
         scoreBar.setAttribute("aria-valuemax", "1");
         scoreBar.setAttribute("aria-valuenow", String(Math.max(0, Math.min(1, mlScore))));
-        scoreBar.setAttribute("aria-label", `ML score ${mlScore.toFixed(2)}`);
+        scoreBar.setAttribute("aria-label", `LSTM anomaly score ${mlScore.toFixed(4)}; this is not model confidence`);
+        scoreBar.title = "LSTM anomaly score (1 − P(normal)); this is not model confidence.";
         const scoreFill = document.createElement("span");
         scoreFill.style.width = `${Math.max(0, Math.min(100, mlScore * 100))}%`;
         scoreBar.appendChild(scoreFill);
         const scoreNumber = document.createElement("span");
         scoreNumber.className = "ml-score-number";
-        scoreNumber.textContent = mlScore.toFixed(2);
+        scoreNumber.textContent = mlScore.toFixed(4);
         mlScoreCell.append(scoreBar, scoreNumber);
       }
 
@@ -632,11 +635,23 @@
       const eventId = result && Array.isArray(result.ids) ? result.ids[0] : null;
       elements.testLogMessage.className = "test-log-message test-log-success";
       elements.testLogMessage.textContent = eventId
-        ? `Log accepted as event ${eventId}. Refreshing incidents…`
+        ? `Log accepted as event ${eventId}. Checking classification…`
         : "Log accepted. Refreshing incidents…";
-      await refreshAfterAction();
-      // Rule/agent processing may finish shortly after the intake response.
-      window.setTimeout(loadDashboard, 1000);
+      if (eventId) {
+        const outcome = await waitForTestLogOutcome(eventId);
+        await refreshAfterAction();
+        if (outcome.type === "incident") {
+          elements.testLogMessage.textContent = `Event ${eventId} created ${outcome.incident.code}; dashboard refreshed.`;
+        } else if (outcome.type === "blocked") {
+          elements.testLogMessage.textContent = `Event ${eventId} was saved, but this IP is blocked, so classification was skipped. Use a different IP.`;
+        } else if (outcome.type === "rate_limited") {
+          elements.testLogMessage.textContent = `Event ${eventId} was saved, but this IP is rate-limited, so classification was skipped.`;
+        } else {
+          elements.testLogMessage.textContent = `Event ${eventId} was saved; no detection was produced, so there is no incident row to show.`;
+        }
+      } else {
+        await refreshAfterAction();
+      }
     } catch (error) {
       elements.testLogMessage.className = "test-log-message test-log-error";
       elements.testLogMessage.textContent = error.message || "Could not send test log.";
@@ -645,8 +660,27 @@
     }
   }
 
+  async function waitForTestLogOutcome(eventId) {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      const [log, incidents] = await Promise.all([
+        window.MicroSOCAPI.getLog(eventId),
+        window.MicroSOCAPI.getIncidents(),
+      ]);
+      if (log?.blocked) return { type: "blocked" };
+      if (log?.rate_limited) return { type: "rate_limited" };
+      const incident = incidents.find((item) => Number(item.event_id) === Number(eventId));
+      if (incident) return { type: "incident", incident };
+      await new Promise((resolve) => window.setTimeout(resolve, 500));
+    }
+    return { type: "none" };
+  }
+
   async function loadDashboard() {
-    if (isLoading) return;
+    if (isLoading) {
+      reloadRequested = true;
+      return;
+    }
     isLoading = true;
     elements.dataMode.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "OFFLINE DEMO" : "LIVE API";
     try {

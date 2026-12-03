@@ -61,6 +61,14 @@
     return getJson(`/detections/${encodeURIComponent(id)}`);
   }
 
+  async function getLog(id) {
+    if (USE_FAKE_DATA) return null;
+    const logs = await getJson("/logs?limit=100");
+    return Array.isArray(logs)
+      ? logs.find((log) => Number(log.id) === Number(id)) || null
+      : null;
+  }
+
   async function postJson(path, body) {
     try {
       const response = await fetch(`${BASE_URL}${path}`, {
@@ -104,6 +112,7 @@
     getPending,
     getMlStatus,
     getDetection,
+    getLog,
     postLog,
     postApproval,
   });
