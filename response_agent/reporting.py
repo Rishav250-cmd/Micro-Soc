@@ -1,7 +1,8 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-from response_agent.config import LLM_MODEL, LLM_TEMPERATURE
+from response_agent.config import LLM_MODEL, LLM_TEMPERATURE, LLM_REQUEST_TIMEOUT_SECONDS
+from response_agent.llm_status import note_llm_failure, quota_is_exhausted
 from response_agent.schemas import IncidentReport
 from response_agent.state import AgentState
 
@@ -82,10 +83,15 @@ def reporting_node(state: AgentState) -> dict:
         f"Computed Containment Status: {containment_status}"
     )
 
+    if quota_is_exhausted():
+        return {"incident_report": _fallback_report(state, incident_id, containment_status)}
+
     try:
         llm = ChatGoogleGenerativeAI(
             model=LLM_MODEL,
             temperature=LLM_TEMPERATURE,
+            request_timeout=LLM_REQUEST_TIMEOUT_SECONDS,
+            retries=0,
         ).with_structured_output(IncidentReport)
 
         report: IncidentReport = llm.invoke([
@@ -100,5 +106,6 @@ def reporting_node(state: AgentState) -> dict:
             }
         )
         return {"incident_report": report}
-    except Exception:
+    except Exception as exc:
+        note_llm_failure(exc)
         return {"incident_report": _fallback_report(state, incident_id, containment_status)}

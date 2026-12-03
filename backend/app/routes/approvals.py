@@ -14,6 +14,21 @@ from app.services.incident_service import add_action_log
 router = APIRouter()
 
 
+def _pending_reason(incident: Incident) -> str | None:
+    if not isinstance(incident.action_result, dict) or incident.action_result.get("source") != "backend_fallback":
+        return incident.action_reason
+
+    detail = (incident.action_reason or "").lower()
+    if "resource_exhausted" in detail or "quota" in detail or "429" in detail:
+        return (
+            f"Gemini's request quota is exhausted. The response fallback proposes "
+            f"{incident.action or 'a response action'}; analyst approval is required before it runs."
+        )
+    if "run limit" in detail or "interrupted" in detail:
+        return "The agent run limit was reached. This proposed action is waiting for analyst review."
+    return "The response planner was unavailable. This proposed action is waiting for analyst review."
+
+
 @router.get("/pending")
 def pending_approvals(db: Session = Depends(get_db)) -> list[dict]:
     """List incidents paused for a human decision."""
@@ -28,12 +43,7 @@ def pending_approvals(db: Session = Depends(get_db)) -> list[dict]:
             "code": incident.code,
             "ip": incident.ip,
             "action": incident.action,
-            "reason": (
-                "The response agent could not complete its recommendation. Review this proposed action."
-                if isinstance(incident.action_result, dict)
-                and incident.action_result.get("source") == "backend_fallback"
-                else incident.action_reason
-            ),
+            "reason": _pending_reason(incident),
             "severity": incident.severity,
         }
         for incident in incidents
