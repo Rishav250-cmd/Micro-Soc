@@ -321,17 +321,6 @@ button { color: inherit; }
 .count-pill { min-height: 29px; background: var(--ink); color: var(--card); font: 11px var(--mono); }
 
 .test-log-form { margin: 0 0 18px; padding: 15px; border: 1px solid var(--line); border-radius: 20px; background: var(--soft); }
-.event-feed { margin: 0 0 18px; padding: 14px 15px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
-.event-feed-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.event-feed-heading h3 { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; }
-.event-feed-heading > span { color: var(--muted); font: 10px var(--mono); }
-.event-feed-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.event-feed-item { display: grid; grid-template-columns: minmax(130px, .8fr) minmax(0, 2fr) minmax(125px, .9fr); align-items: center; gap: 12px; padding: 8px 10px; border-radius: 11px; background: var(--soft); font-size: 11px; }
-.event-feed-meta { display: grid; gap: 3px; min-width: 0; color: var(--muted); font: 10px var(--mono); }
-.event-feed-meta strong { color: var(--ink); font-weight: 500; }
-.event-feed-request { overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
-.event-feed-result { color: var(--muted); text-align: right; }
-.event-feed-empty { padding: 10px; color: var(--muted); font: 11px var(--mono); text-align: center; }
 .form-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .form-heading .eyebrow { margin-bottom: 3px; }
 .form-heading h3 { margin: 0; font: 400 22px/1 var(--serif); }
@@ -477,8 +466,6 @@ td:last-child { border-radius: 0 13px 13px 0; }
   .showing-count { margin-top: 10px; }
   .approval-list { grid-template-columns: 1fr; }
   .test-log-form { padding: 12px; }
-  .event-feed-item { grid-template-columns: 1fr; gap: 4px; }
-  .event-feed-result { text-align: left; }
   .field,.filters .field { flex-basis: 145px; }
   .field-url { flex-basis: 100%; }
   .footer { flex-direction: column; }

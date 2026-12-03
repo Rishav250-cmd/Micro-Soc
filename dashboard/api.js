@@ -63,15 +63,10 @@
 
   async function getLog(id) {
     if (USE_FAKE_DATA) return null;
-    const logs = await getLogs(100);
+    const logs = await getJson("/logs?limit=100");
     return Array.isArray(logs)
       ? logs.find((log) => Number(log.id) === Number(id)) || null
       : null;
-  }
-
-  async function getLogs(limit = 12) {
-    if (USE_FAKE_DATA) return [];
-    return getJson(`/logs?limit=${encodeURIComponent(limit)}`);
   }
 
   async function postJson(path, body) {
@@ -118,7 +113,6 @@
     getMlStatus,
     getDetection,
     getLog,
-    getLogs,
     postLog,
     postApproval,
   });
