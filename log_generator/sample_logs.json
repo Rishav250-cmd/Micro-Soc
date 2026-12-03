@@ -1,0 +1,182 @@
+[
+  {
+    "time": "2026-11-29T10:00:00",
+    "ip": "10.0.0.21",
+    "method": "GET",
+    "url": "/login",
+    "status": 301,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:00:00",
+    "ip": "203.0.113.40",
+    "method": "GET",
+    "url": "/search?q=1) OR (1=1",
+    "status": 200,
+    "payload": "",
+    "label": "sqli"
+  },
+  {
+    "time": "2026-11-29T10:00:00",
+    "ip": "198.51.100.51",
+    "method": "GET",
+    "url": "/comments?q=<marquee onstart=alert(1)>",
+    "status": 200,
+    "payload": "",
+    "label": "xss"
+  },
+  {
+    "time": "2026-11-29T10:00:08",
+    "ip": "10.0.0.11",
+    "method": "GET",
+    "url": "/search?q=shoes",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:00:33",
+    "ip": "192.168.1.21",
+    "method": "GET",
+    "url": "/home",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:00:36",
+    "ip": "172.16.0.14",
+    "method": "GET",
+    "url": "/home",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:00",
+    "ip": "192.168.1.23",
+    "method": "GET",
+    "url": "/cart",
+    "status": 304,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:01",
+    "ip": "10.0.0.13",
+    "method": "GET",
+    "url": "/home",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:03",
+    "ip": "172.16.0.12",
+    "method": "POST",
+    "url": "/login",
+    "status": 200,
+    "payload": "user=alice",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:08",
+    "ip": "10.0.0.25",
+    "method": "GET",
+    "url": "/home",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:24",
+    "ip": "192.168.1.21",
+    "method": "GET",
+    "url": "/home",
+    "status": 301,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:31",
+    "ip": "10.0.0.22",
+    "method": "GET",
+    "url": "/login",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:32",
+    "ip": "10.0.1.11",
+    "method": "GET",
+    "url": "/home",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:01:54",
+    "ip": "10.0.0.21",
+    "method": "GET",
+    "url": "/home",
+    "status": 200,
+    "payload": "",
+    "label": "normal"
+  },
+  {
+    "time": "2026-11-29T10:05:13",
+    "ip": "203.0.113.42",
+    "method": "POST",
+    "url": "/search",
+    "status": 200,
+    "payload": "admin%27--",
+    "label": "sqli"
+  },
+  {
+    "time": "2026-11-29T10:05:13",
+    "ip": "198.51.100.51",
+    "method": "POST",
+    "url": "/comments",
+    "status": 200,
+    "payload": "%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+    "label": "xss"
+  },
+  {
+    "time": "2026-11-29T11:13:47",
+    "ip": "198.51.100.100",
+    "method": "POST",
+    "url": "/login",
+    "status": 401,
+    "payload": "user=alice&password=example",
+    "label": "brute_force"
+  },
+  {
+    "time": "2026-11-29T11:13:55",
+    "ip": "198.51.100.100",
+    "method": "POST",
+    "url": "/login",
+    "status": 401,
+    "payload": "user=alice&password=example",
+    "label": "brute_force"
+  },
+  {
+    "time": "2026-11-29T11:43:18.200",
+    "ip": "203.0.113.100",
+    "method": "GET",
+    "url": "/",
+    "status": 200,
+    "payload": "",
+    "label": "traffic_spike"
+  },
+  {
+    "time": "2026-11-29T11:43:18.300",
+    "ip": "203.0.113.100",
+    "method": "GET",
+    "url": "/",
+    "status": 200,
+    "payload": "",
+    "label": "traffic_spike"
+  }
+]
