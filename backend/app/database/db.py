@@ -62,11 +62,18 @@ def ensure_detection_ml_columns() -> None:
             connection.exec_driver_sql(
                 "ALTER TABLE detections ADD COLUMN source VARCHAR NOT NULL DEFAULT 'rule'"
             )
+        # Prior hybrid rows used the rule as the primary detection. Clear the
+        # attached model metadata so averages remain LSTM-only.
+        connection.exec_driver_sql(
+            "UPDATE detections SET ml_score = NULL, ml_label = NULL WHERE source = 'hybrid'"
+        )
         connection.exec_driver_sql(
             "UPDATE detections SET source = CASE "
             "WHEN source IN ('rule', 'rules') THEN 'rule' "
             "WHEN source IN ('ml', 'lstm') THEN 'ml' "
-            "WHEN source = 'hybrid' THEN 'hybrid' "
+            # Old combined rows used the backend rule's attack_type as the
+            # primary result, so keep them under the rule source.
+            "WHEN source = 'hybrid' THEN 'rule' "
             "ELSE 'rule' END"
         )
 

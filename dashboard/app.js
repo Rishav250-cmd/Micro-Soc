@@ -9,8 +9,8 @@
     executed: document.getElementById("executed-count"),
     failed: document.getElementById("failed-count"),
     highCritical: document.getElementById("high-critical-count"),
-    hybrid: document.getElementById("hybrid-count"),
-    mlOnly: document.getElementById("ml-only-count"),
+    ruleCount: document.getElementById("rule-count"),
+    mlCount: document.getElementById("ml-count"),
     averageMlScore: document.getElementById("average-ml-score"),
     threatRingLabel: document.getElementById("threat-ring-label"),
     threatRingFill: document.getElementById("threat-ring-fill"),
@@ -70,6 +70,8 @@
     alert: "Alert",
     rate_limit: "Rate limit",
     block_ip: "Block IP",
+    rule: "Rules",
+    ml: "LSTM",
   };
 
   let allIncidents = [];
@@ -133,8 +135,8 @@
       "stroke-dasharray",
       `${(ringLength * threatPercent) / 100} ${ringLength}`,
     );
-    elements.hybrid.textContent = bySource.hybrid || 0;
-    elements.mlOnly.textContent = bySource.ml || 0;
+    elements.ruleCount.textContent = bySource.rule || 0;
+    elements.mlCount.textContent = bySource.ml || 0;
     const averageMlScore = stats.avg_ml_score;
     elements.averageMlScore.textContent = averageMlScore === null || averageMlScore === undefined
       ? "—"
@@ -202,7 +204,7 @@
       showChartFallback(
         elements.sourceChart,
         elements.sourceChartFallback,
-        `Chart.js is unavailable. ${countSummary(sources, [["rule", "Rule"], ["ml", "ML"], ["hybrid", "Hybrid"]])}.`,
+        `Chart.js is unavailable. ${countSummary(sources, [["rule", "Rules"], ["ml", "LSTM"]])}.`,
       );
       return;
     }
@@ -272,10 +274,10 @@
     sourceChartInstance = showChart(elements.sourceChart, elements.sourceChartFallback, {
       type: "doughnut",
       data: {
-        labels: ["Rule", "ML", "Hybrid"],
+        labels: ["Rules", "LSTM"],
         datasets: [{
-          data: [sources.rule || 0, sources.ml || 0, sources.hybrid || 0],
-          backgroundColor: ["#72a9ff", "#b39bff", "#55d6a0"],
+          data: [sources.rule || 0, sources.ml || 0],
+          backgroundColor: ["#72a9ff", "#b39bff"],
           borderColor: cardColor,
           borderWidth: 3,
           hoverOffset: 5,
@@ -294,7 +296,7 @@
       },
     });
     if (!sourceChartInstance) {
-      elements.sourceChartFallback.textContent = `Chart unavailable. ${countSummary(sources, [["rule", "Rule"], ["ml", "ML"], ["hybrid", "Hybrid"]])}.`;
+      elements.sourceChartFallback.textContent = `Chart unavailable. ${countSummary(sources, [["rule", "Rules"], ["ml", "LSTM"]])}.`;
     }
   }
 
@@ -321,7 +323,9 @@
       const label = document.createElement("dt");
       label.textContent = field.replaceAll("_", " ");
       const detail = document.createElement("dd");
-      detail.textContent = value === null || value === undefined ? "—" : String(value);
+      detail.textContent = value === null || value === undefined
+        ? "—"
+        : field === "source" ? readable(value) : String(value);
       elements.detailFields.append(label, detail);
     });
 
@@ -354,13 +358,11 @@
     elements.investigationModel.textContent = label !== null && label !== undefined
       ? `LSTM output: ${readable(label)} · anomaly score ${score === null || score === undefined ? "unavailable" : Number(score).toFixed(2)}`
       : "LSTM output is unavailable for this incident.";
-    elements.investigationSourceNote.textContent = source === "hybrid"
-      ? "A rule matched and the LSTM score crossed the hybrid threshold."
-      : source === "ml"
-        ? "The LSTM score crossed threshold without a rule match."
-        : score === null || score === undefined
-          ? "Found by rules; no usable ML score was recorded."
-          : "A rule matched; the LSTM score stayed below the hybrid threshold.";
+    elements.investigationSourceNote.textContent = source === "ml"
+      ? "Detected by Varish's LSTM model."
+      : String(reason || "").startsWith("Backend fallback rule:")
+        ? "Detected by backend rules because the ML service was unavailable."
+        : "Detected by Varish's ML rule engine.";
     elements.investigationSourceNote.className = `investigation-source-note source-note-${source}`;
   }
 

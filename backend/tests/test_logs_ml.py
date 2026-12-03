@@ -1,4 +1,4 @@
-"""Tests for backend rules/ML combination and per-IP input windows."""
+"""Tests for single-source detection selection and per-IP input windows."""
 
 from datetime import datetime, timedelta
 
@@ -13,56 +13,39 @@ from app.config import ML_THRESHOLD
 from app.database import db as db_module
 from app.database.db import Base, get_db
 from app.database.models import Detection, Incident, LogEvent
-from app.detection.classifier import combine
+from app.detection.classifier import select_detection
 from app.routes import logs
 from app.routes.logs import ML_WINDOW_SIZE
 from app.services.log_service import get_ip_window
 
 
-def test_rule_and_high_ml_score_create_one_hybrid_detection():
-    detection = combine(
+def test_ml_result_is_selected_without_combining_backend_rules():
+    detection = select_detection(
         [{"attack_type": "sqli", "severity": "high", "score": 0.9, "reason": "SQL rule"}],
-        {"available": True, "ml_label": "xss", "ml_score": 0.93, "reason": "LSTM reason"},
+        {"available": True, "source": "lstm", "ml_label": "xss", "ml_score": 0.93, "reason": "LSTM reason"},
     )
 
-    assert detection == {
-        "attack_type": "sqli",
-        "severity": "critical",
-        "score": 0.93,
-        "reason": "SQL rule | LSTM flagged xss: LSTM reason",
-        "ml_score": 0.93,
-        "ml_label": "xss",
-        "source": "hybrid",
-    }
+    assert detection["attack_type"] == "xss"
+    assert detection["source"] == "ml"
+    assert detection["ml_score"] == 0.93
 
 
-def test_rule_and_low_ml_score_records_disagreement():
-    detection = combine(
-        [{"attack_type": "xss", "severity": "high", "score": 0.9, "reason": "XSS rule"}],
-        {"available": True, "ml_label": "normal", "ml_score": 0.4, "reason": "normal traffic"},
+def test_varish_rule_result_is_stored_as_rule_only():
+    detection = select_detection(
+        [],
+        {"available": True, "source": "rule", "ml_label": "xss", "ml_score": 0.96, "reason": "Varish pattern"},
     )
 
     assert detection["source"] == "rule"
-    assert detection["reason"] == "XSS rule | model disagreed (LSTM label: normal, score: 0.40)"
-    assert detection["ml_score"] == 0.4
-    assert detection["ml_label"] == "normal"
-
-
-def test_rule_severity_stays_at_critical():
-    detection = combine(
-        [{"attack_type": "sqli", "severity": "critical", "score": 0.9, "reason": "rule"}],
-        {"available": True, "ml_label": "sqli", "ml_score": 0.95, "reason": "model"},
-    )
-
-    assert detection["score"] == 0.95
-    assert detection["severity"] == "critical"
-    assert detection["source"] == "hybrid"
+    assert detection["reason"] == "Varish pattern"
+    assert detection["ml_score"] is None
+    assert detection["ml_label"] is None
 
 
 def test_ml_only_detection_is_capped_at_high():
-    detection = combine(
+    detection = select_detection(
         [],
-        {"available": True, "ml_label": "sqli", "ml_score": ML_THRESHOLD, "reason": "pattern"},
+        {"available": True, "source": "lstm", "ml_label": "sqli", "ml_score": ML_THRESHOLD, "reason": "pattern"},
     )
 
     assert detection["attack_type"] == "sqli"
@@ -72,12 +55,12 @@ def test_ml_only_detection_is_capped_at_high():
 
 
 def test_low_or_normal_ml_result_without_rule_creates_nothing():
-    assert combine([], {"available": True, "ml_label": "xss", "ml_score": 0.2}) is None
-    assert combine([], {"available": True, "ml_label": "normal", "ml_score": 0.9}) is None
+    assert select_detection([], {"available": True, "source": "lstm", "ml_label": "xss", "ml_score": 0.2}) is None
+    assert select_detection([], {"available": True, "source": "lstm", "ml_label": "normal", "ml_score": 0.9}) is None
 
 
 def test_unavailable_ml_keeps_rule_as_rule_with_empty_ml_fields():
-    detection = combine(
+    detection = select_detection(
         [{"attack_type": "sqli", "severity": "high", "score": 0.9, "reason": "SQL rule"}],
         {"available": False},
     )
@@ -114,7 +97,7 @@ def log_api(monkeypatch):
     engine.dispose()
 
 
-def test_sqli_log_persists_one_hybrid_detection(log_api, monkeypatch):
+def test_sqli_log_persists_one_lstm_detection(log_api, monkeypatch):
     client, test_sessions = log_api
     inputs = []
     monkeypatch.setattr(
@@ -122,6 +105,7 @@ def test_sqli_log_persists_one_hybrid_detection(log_api, monkeypatch):
         "get_ml_result",
         lambda current: inputs.append(current) or {
             "available": True,
+            "source": "lstm",
             "ml_label": "sqli",
             "ml_score": 0.8,
             "reason": "LSTM SQL signal",
@@ -144,7 +128,7 @@ def test_sqli_log_persists_one_hybrid_detection(log_api, monkeypatch):
         assert len(detections) == 1
         assert detections[0].ml_score == 0.8
         assert detections[0].ml_label == "sqli"
-        assert detections[0].source == "hybrid"
+        assert detections[0].source == "ml"
         assert db.query(Incident).count() == 1
 
 
@@ -178,7 +162,7 @@ def test_detection_migration_adds_ml_columns_and_normalizes_sources(monkeypatch)
             "CREATE TABLE detections (id INTEGER PRIMARY KEY, source VARCHAR NOT NULL DEFAULT 'rules')"
         ))
         connection.execute(text(
-            "INSERT INTO detections (source) VALUES ('rules'), ('lstm'), ('hybrid')"
+        "INSERT INTO detections (source) VALUES ('rules'), ('lstm'), ('hybrid')"
         ))
     monkeypatch.setattr(db_module, "engine", engine)
 
@@ -189,7 +173,7 @@ def test_detection_migration_adds_ml_columns_and_normalizes_sources(monkeypatch)
     with engine.connect() as connection:
         sources = connection.execute(text("SELECT source FROM detections ORDER BY id")).scalars().all()
     assert {"ml_score", "ml_label", "source"}.issubset(columns)
-    assert sources == ["rule", "ml", "hybrid"]
+    assert sources == ["rule", "ml", "rule"]
     engine.dispose()
 
 

@@ -16,7 +16,7 @@ class MockResponse:
         return self.payload
 
 
-def test_ml_success_uses_lstm_and_attack_probability(monkeypatch):
+def test_ml_success_uses_varish_rules_and_attack_probability(monkeypatch):
     calls = []
     monkeypatch.setattr(classifier, "ML_ENABLED", True)
     monkeypatch.setattr(classifier, "ML_MODE", "stateful")
@@ -43,7 +43,7 @@ def test_ml_success_uses_lstm_and_attack_probability(monkeypatch):
         "source": "lstm",
     }
     assert calls[0][0][0].endswith("/predict")
-    assert calls[0][1]["params"] == {"use_rules": "false"}
+    assert calls[0][1]["params"] == {"use_rules": "true"}
     assert calls[0][1]["json"] == {"time": "2026-12-02T10:00:00Z", "ip": "10.0.0.1"}
     assert calls[0][1]["timeout"] == classifier.ML_TIMEOUT
 
@@ -137,7 +137,7 @@ def test_disabled_ml_does_not_make_http_call(monkeypatch):
     assert classifier.get_ml_result({"ip": "10.0.0.1"}) == {"available": False}
 
 
-def test_rule_source_is_ignored(monkeypatch):
+def test_varish_rule_source_is_accepted(monkeypatch):
     monkeypatch.setattr(classifier, "ML_ENABLED", True)
     monkeypatch.setattr(
         classifier.httpx,
@@ -151,4 +151,7 @@ def test_rule_source_is_ignored(monkeypatch):
         }),
     )
 
-    assert classifier.get_ml_result({"ip": "10.0.0.1"}) == {"available": False}
+    result = classifier.get_ml_result({"ip": "10.0.0.1"})
+    assert result["available"] is True
+    assert result["source"] == "rule"
+    assert result["ml_label"] == "xss"

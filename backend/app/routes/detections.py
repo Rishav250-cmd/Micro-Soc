@@ -21,7 +21,7 @@ def read_detections(
     severity: str | None = None,
     ip: str | None = None,
     incident_id: str | None = None,
-    source: Literal["rule", "ml", "hybrid"] | None = None,
+    source: Literal["rule", "ml"] | None = None,
     limit: int = Query(default=100, ge=1),
     db: Session = Depends(get_db),
 ) -> list[DetectionOut]:

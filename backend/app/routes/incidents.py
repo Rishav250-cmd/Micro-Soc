@@ -78,7 +78,7 @@ def read_incidents(
     status: str | None = None,
     attack_type: str | None = None,
     ip: str | None = None,
-    source: Literal["rule", "ml", "hybrid"] | None = None,
+    source: Literal["rule", "ml"] | None = None,
     limit: int = Query(default=100, ge=1),
     db: Session = Depends(get_db),
 ) -> list[Incident]:
@@ -102,7 +102,7 @@ def incident_stats(db: Session = Depends(get_db)) -> dict:
 
 
 def _incident_counts_by_source(db: Session) -> dict[str, int]:
-    counts = {source: 0 for source in ("rule", "ml", "hybrid")}
+    counts = {source: 0 for source in ("rule", "ml")}
     rows = (
         db.query(Detection.source, func.count(Incident.id))
         .join(Incident, Incident.detection_id == Detection.id)

@@ -37,7 +37,6 @@ def response_client():
         for index, (source, ml_score, ml_label) in enumerate((
             ("rule", None, None),
             ("ml", 0.7, "xss"),
-            ("hybrid", 0.9, "sqli"),
         ), start=1):
             event = LogEvent(
                 time=datetime(2026, 12, 3, 10, index),
@@ -81,8 +80,8 @@ def response_client():
 
 def test_detection_and_incident_endpoints_return_ml_fields_and_filter_source(response_client):
     detections_response = response_client.get("/detections", params={"source": "ml"})
-    incidents_response = response_client.get("/incidents", params={"source": "hybrid"})
-    incident_detail = response_client.get("/incidents/inc_3")
+    incidents_response = response_client.get("/incidents", params={"source": "ml"})
+    incident_detail = response_client.get("/incidents/inc_2")
 
     assert detections_response.status_code == 200
     assert len(detections_response.json()) == 1
@@ -91,12 +90,12 @@ def test_detection_and_incident_endpoints_return_ml_fields_and_filter_source(res
     assert detections_response.json()[0]["source"] == "ml"
     assert incidents_response.status_code == 200
     assert len(incidents_response.json()) == 1
-    assert incidents_response.json()[0]["ml_score"] == 0.9
-    assert incidents_response.json()[0]["ml_label"] == "sqli"
-    assert incidents_response.json()[0]["source"] == "hybrid"
-    assert incident_detail.json()["ml_score"] == 0.9
-    assert incident_detail.json()["ml_label"] == "sqli"
-    assert incident_detail.json()["source"] == "hybrid"
+    assert incidents_response.json()[0]["ml_score"] == 0.7
+    assert incidents_response.json()[0]["ml_label"] == "xss"
+    assert incidents_response.json()[0]["source"] == "ml"
+    assert incident_detail.json()["ml_score"] == 0.7
+    assert incident_detail.json()["ml_label"] == "xss"
+    assert incident_detail.json()["source"] == "ml"
 
 
 def test_old_rule_rows_are_null_safe_and_stats_include_sources(response_client):
@@ -106,10 +105,11 @@ def test_old_rule_rows_are_null_safe_and_stats_include_sources(response_client):
     assert detection["ml_score"] is None
     assert detection["ml_label"] is None
     assert detection["source"] == "rule"
-    assert stats["by_source"] == {"rule": 1, "ml": 1, "hybrid": 1}
-    assert stats["avg_ml_score"] == 0.8
+    assert stats["by_source"] == {"rule": 1, "ml": 1}
+    assert stats["avg_ml_score"] == 0.7
 
 
 def test_source_filter_rejects_unknown_values(response_client):
     assert response_client.get("/detections", params={"source": "lstm"}).status_code == 422
     assert response_client.get("/incidents", params={"source": "rules"}).status_code == 422
+    assert response_client.get("/incidents", params={"source": "hybrid"}).status_code == 422

@@ -80,6 +80,8 @@
     by_status: countBy("status"),
     by_attack_type: countBy("attack_type"),
     by_severity: countBy("severity"),
+    by_source: countBy("source"),
+    avg_ml_score: null,
   };
 
   const pending = incidents

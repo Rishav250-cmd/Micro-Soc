@@ -282,7 +282,7 @@ button { color: inherit; }
 .stat-icon { display: grid; width: 27px; height: 27px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--soft); color: var(--ink); font-size: 12px; }
 .icon-blue { background: #e1ebf7; color: var(--blue); }
 .icon-amber { background: #fbeab0; color: var(--amber); }
-.icon-green,.icon-hybrid { background: #d9f2e4; color: var(--green); }
+.icon-green { background: #d9f2e4; color: var(--green); }
 .icon-red,.icon-critical { background: #ffe2e4; color: var(--red); }
 .icon-ml { background: #eee7fa; color: var(--purple); }
 .icon-score { background: #d8f0ef; color: #267d78; }
@@ -390,7 +390,6 @@ td:last-child { border-radius: 0 13px 13px 0; }
 .pill.status-closed { background: var(--soft); color: var(--muted); }
 .pill.source-rule { background: #e1ebf7; color: var(--blue); }
 .pill.source-ml { background: #eee7fa; color: var(--purple); }
-.pill.source-hybrid { background: #d9f2e4; color: var(--green); }
 .ml-score-cell { min-width: 95px; }
 .ml-score-bar { display: inline-block; width: 40px; height: 6px; margin-right: 6px; overflow: hidden; border-radius: 99px; background: var(--line); vertical-align: middle; }
 .ml-score-bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--blue), #45bb83); }
@@ -433,7 +432,6 @@ td:last-child { border-radius: 0 13px 13px 0; }
 .investigation-reason { margin: 0 0 10px; color: var(--ink); font-size: 13px; line-height: 1.55; }
 .investigation-model { margin: 0 0 12px; color: var(--muted); font: 11px var(--mono); }
 .investigation-source-note { display: inline-flex; padding: 6px 10px; border-radius: 999px; background: var(--line); color: var(--muted); font-size: 10px; font-weight: 500; }
-.investigation-source-note.source-note-hybrid { background: #d9f2e4; color: var(--green); }
 .investigation-source-note.source-note-ml { background: #eee7fa; color: var(--purple); }
 .investigation-source-note.source-note-rule { background: #e1ebf7; color: var(--blue); }
 .footer { display: flex; justify-content: space-between; gap: 12px; padding: 22px 2px 0; color: var(--muted); font: 10px var(--mono); }

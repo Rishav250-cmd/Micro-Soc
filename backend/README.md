@@ -1,6 +1,6 @@
 # MicroSOC Backend
 
-MicroSOC accepts network logs, stores them in SQLite, and creates detections from rules and optional ML results.
+MicroSOC accepts network logs, stores them in SQLite, and creates one-source detections from Varish's ML service. In stateful mode the service checks `ml/rules.py` first and uses the LSTM when no rule matches; the backend's rules are only the fallback when ML is unavailable.
 
 ## Run the API
 
@@ -17,19 +17,19 @@ The API is available at `http://127.0.0.1:8000`. The SQLite database file `micro
 
 ## ML request mode
 
-Set `ML_MODE=stateful` to send one current log to `/predict`; the ML service keeps its per-IP history in memory. Restart the ML service before every dataset load in stateful mode to clear that history. Set `ML_MODE=stateless` to send up to three same-IP logs from the database to `/predict_stateless` in time order.
+Set `ML_MODE=stateful` to send one current log to `/predict`; Varish's `ml/rules.py` checks the event first and the service falls back to LSTM inference when no rule matches. The per-IP LSTM history stays in memory, so restart the ML service before every dataset load in stateful mode. Set `ML_MODE=stateless` to send up to three same-IP logs from the database to `/predict_stateless` in time order; this mode runs the LSTM only.
 
 ## Endpoints
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Check that the API is running. |
-| `POST` | `/logs` | Save one log event or a list of events, then run detection rules and optional ML. |
+| `POST` | `/logs` | Save one log event or a list of events, then classify it in the background. |
 | `GET` | `/logs` | List recent logs; supports `limit` and `ip` filters. |
 | `GET` | `/detections` | List detections; supports `attack_type`, `severity`, `ip`, `source`, and `limit` filters. |
 | `GET` | `/detections/{id}` | Get one detection by ID. |
 | `POST` | `/detections/seed` | Insert five sample detections for dashboard development. |
-| `GET` | `/incidents` | List incidents keyed by codes such as `inc_12`; supports `source=rule`, `source=ml`, or `source=hybrid`. |
+| `GET` | `/incidents` | List incidents keyed by codes such as `inc_12`; supports `source=rule` or `source=ml`. |
 | `GET` | `/incidents/stats` | Return incident counts by status, attack type, severity, and source, plus average ML score. |
 | `GET` | `/incidents/{incident_id}` | Get an incident by its code. |
 | `GET` | `/ml/status` | Report ML configuration and service reachability. |
@@ -42,10 +42,7 @@ Set `ML_MODE=stateful` to send one current log to `/predict`; the ML service kee
 | `GET` | `/report` | Generate the backend-only incident report. |
 | `GET` | `/blocked-ips` | List IPs blocked by approved actions. |
 
-Each detected event creates one incident with code `inc_<event_id>`. If more
-than one rule matches an event, the backend keeps the detection with the
-highest score. New detections run through the response agent in a background
-task. Set `MCP_SERVER_URL=http://localhost:8000/mcp/tools` and
+Each detected event creates at most one incident with code `inc_<event_id>`. The source is `rule` for a Varish ML rule match or backend fallback, and `ml` for an LSTM result. The backend never combines the two into a hybrid detection. New detections run through the response agent in a background task. Set `MCP_SERVER_URL=http://localhost:8000/mcp/tools` and
 `USE_MOCK_MCP=false` in the server environment to use the live HTTP tools.
 
 Tool requests contain `incident_id`, `ip`, `attack_type`, `severity`, and

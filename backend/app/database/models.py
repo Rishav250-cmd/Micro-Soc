@@ -83,8 +83,6 @@ class Incident(Base):
         value = self.detection.source if self.detection is not None else None
         if value in {"ml", "lstm"}:
             return "ml"
-        if value == "hybrid":
-            return "hybrid"
         return "rule"
 
     @property

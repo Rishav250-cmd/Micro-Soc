@@ -76,12 +76,12 @@
               <strong id="high-critical-count">—</strong><small>Elevated severity</small>
             </article>
             <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-hybrid">↔</span><span>Hybrid detections</span></div>
-              <strong id="hybrid-count">—</strong><small>Rules and model</small>
+              <div class="stat-heading"><span class="stat-icon icon-blue">⌕</span><span>Rule detections</span></div>
+              <strong id="rule-count">—</strong><small>Varish rules; backend fallback if ML is offline</small>
             </article>
             <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-ml">◉</span><span>ML-only detections</span></div>
-              <strong id="ml-only-count">—</strong><small>Model without a rule hit</small>
+              <div class="stat-heading"><span class="stat-icon icon-ml">◉</span><span>LSTM detections</span></div>
+              <strong id="ml-count">—</strong><small>Model result when no rule matched</small>
             </article>
             <article class="stat-card">
               <div class="stat-heading"><span class="stat-icon icon-score">∿</span><span>Average ML score</span></div>
@@ -132,7 +132,7 @@
                 <label class="field"><span>Attack type</span><select id="filter-attack" aria-label="Filter by attack type"><option value="all">All attack types</option><option value="sqli">SQL injection</option><option value="xss">XSS</option><option value="brute_force">Brute force</option><option value="traffic_spike">Traffic spike</option></select></label>
                 <label class="field"><span>Severity</span><select id="filter-severity" aria-label="Filter by severity"><option value="all">All severities</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
                 <label class="field"><span>Status</span><select id="filter-status" aria-label="Filter by status"><option value="all">All statuses</option><option value="open">Open</option><option value="pending_approval">Pending approval</option><option value="executed">Executed</option><option value="failed">Failed</option><option value="closed">Closed</option></select></label>
-                <label class="field"><span>Source</span><select id="filter-source" aria-label="Filter by detection source"><option value="all">All sources</option><option value="rule">Rule</option><option value="ml">ML</option><option value="hybrid">Hybrid</option></select></label>
+                <label class="field"><span>Source</span><select id="filter-source" aria-label="Filter by detection source"><option value="all">All sources</option><option value="rule">Rules</option><option value="ml">LSTM</option></select></label>
                 <label class="field field-search"><span>IP search</span><input id="filter-ip" type="search" placeholder="Search IP address" autocomplete="off"></label>
                 <button class="button button-quiet" id="clear-filters" type="button">Clear filters</button>
               </div>

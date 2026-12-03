@@ -1,4 +1,4 @@
-"""Client for Varish's LSTM prediction API."""
+"""Client for Varish's rule-first, LSTM-fallback prediction API."""
 
 import logging
 from typing import Any
@@ -22,7 +22,7 @@ def _reason_text(reason: Any) -> str:
 
 
 def get_ml_result(log_or_window: Any) -> dict[str, Any]:
-    """Return an LSTM result, or ``available=False`` if ML cannot provide one."""
+    """Return Varish's rule/LSTM result or ``available=False`` on failure."""
     if not ML_ENABLED:
         return _unavailable()
 
@@ -38,13 +38,14 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
                 timeout=ML_TIMEOUT,
             )
         else:
-            # The stateful endpoint stores history per IP; send only this event.
+            # The stateful endpoint stores history per IP and applies Varish's
+            # own rules before falling back to the LSTM.
             current_log = payload[-1] if isinstance(payload, list) and payload else payload
             if not current_log:
                 raise ValueError("ML log cannot be empty")
             response = httpx.post(
                 f"{ML_URL}/predict",
-                params={"use_rules": "false"},
+                params={"use_rules": "true"},
                 json=current_log,
                 timeout=ML_TIMEOUT,
             )
@@ -54,11 +55,11 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
         if not isinstance(result, dict):
             raise ValueError("ML response must be a JSON object")
 
-        # Only accept LSTM output; the ML service's own rule results are ignored.
         source = result.get("source") or result.get("souce")
-        if not isinstance(source, str) or source.lower() != "lstm":
-            logger.warning("Ignoring ML result with non-LSTM source: %r", source)
+        if not isinstance(source, str) or source.lower() not in {"rule", "lstm"}:
+            logger.warning("Ignoring ML result with unknown source: %r", source)
             return _unavailable()
+        source = source.lower()
 
         label = result.get("attack_type", result.get("label"))
         if not isinstance(label, str):
@@ -100,65 +101,62 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
         return _unavailable()
 
 
-def combine(rule_detections: list[dict], ml_result: dict) -> dict[str, Any] | None:
-    """Combine the strongest rule hit with an optional LSTM result."""
-    severity_levels = ["low", "medium", "high", "critical"]
+def select_detection(rule_detections: list[dict], ml_result: dict) -> dict[str, Any] | None:
+    """Select one source per event: Varish's rule, LSTM, or local fallback rule."""
     ml_score = ml_result.get("ml_score") if ml_result.get("available") else None
     ml_label = ml_result.get("ml_label") if ml_result.get("available") else None
     if not isinstance(ml_score, (int, float)) or not 0.0 <= ml_score <= 1.0:
         ml_score = None
 
-    rule = None
-    if rule_detections:
-        rule = max(
-            rule_detections,
-            key=lambda item: (
-                severity_levels.index(item["severity"])
-                if item.get("severity") in severity_levels
-                else -1,
-                item.get("score", 0.0),
-            ),
-        )
-
-    if rule is not None:
-        combined = {
-            **rule,
-            "ml_score": ml_score,
-            "ml_label": ml_label,
-            "source": "rule",
-        }
-        if ml_score is None:
-            return combined
-
-        rule_reason = str(rule.get("reason", "Rule matched"))
-        model_reason = str(ml_result.get("reason") or "no additional reason")
-        if ml_score >= ML_THRESHOLD:
-            severity = rule.get("severity", "medium")
-            if severity in severity_levels:
-                severity = severity_levels[min(severity_levels.index(severity) + 1, 3)]
-            combined.update({
-                "severity": severity,
-                "score": max(float(rule.get("score", 0.0)), float(ml_score)),
-                "reason": f"{rule_reason} | LSTM flagged {ml_label}: {model_reason}",
-                "source": "hybrid",
-            })
-        else:
-            combined["reason"] = (
-                f"{rule_reason} | model disagreed (LSTM label: {ml_label}, "
-                f"score: {ml_score:.2f})"
+    if ml_result.get("available"):
+        source = ml_result.get("source")
+        if source == "rule" and ml_label not in (None, "normal"):
+            return {
+                "attack_type": ml_label,
+                "severity": ml_result.get("severity") or "high",
+                "score": float(ml_score or 0.0),
+                "reason": str(ml_result.get("reason") or "Varish ML rule matched."),
+                "ml_score": None,
+                "ml_label": None,
+                "source": "rule",
+            }
+        if (
+            source == "lstm"
+            and ml_score is not None
+            and ml_score >= ML_THRESHOLD
+            and ml_label not in (None, "normal")
+        ):
+            severity = ml_result.get("severity") or (
+                "high" if ml_label in {"sqli", "xss"} else "medium"
             )
-        return combined
-
-    if ml_score is None or ml_score < ML_THRESHOLD or ml_label in (None, "normal"):
+            return {
+                "attack_type": ml_label,
+                "severity": severity,
+                "score": float(ml_score),
+                "reason": f"LSTM flagged {ml_label}: {ml_result.get('reason') or 'an anomaly'}",
+                "ml_score": float(ml_score),
+                "ml_label": ml_label,
+                "source": "ml",
+            }
         return None
 
-    severity = "high" if ml_label in {"sqli", "xss"} else "medium"
+    if not rule_detections:
+        return None
+    severity_levels = ["low", "medium", "high", "critical"]
+    rule = max(
+        rule_detections,
+        key=lambda item: (
+            severity_levels.index(item["severity"])
+            if item.get("severity") in severity_levels
+            else -1,
+            item.get("score", 0.0),
+        ),
+    )
+    rule_reason = rule.get("reason", "Rule matched")
     return {
-        "attack_type": ml_label,
-        "severity": severity,
-        "score": float(ml_score),
-        "reason": f"LSTM flagged {ml_label}: {ml_result.get('reason') or 'an anomaly'}",
-        "ml_score": float(ml_score),
-        "ml_label": ml_label,
-        "source": "ml",
+        **rule,
+        "reason": f"Backend fallback rule: {rule_reason}",
+        "ml_score": None,
+        "ml_label": None,
+        "source": "rule",
     }

@@ -1,4 +1,4 @@
-"""Run and evaluate the repeatable MicroSOC hybrid detection dataset."""
+"""Run and evaluate the repeatable MicroSOC single-source detection dataset."""
 
 import argparse
 import json
@@ -19,9 +19,9 @@ except ImportError:  # Keep the failure message useful on a fresh checkout.
 ROOT = Path(__file__).resolve().parents[1]
 GENERATOR = ROOT / "log_generator" / "export.py"
 DATASET = ROOT / "log_generator" / "logs.json"
-REPORT = ROOT / "docs" / "eval_hybrid.md"
+REPORT = ROOT / "docs" / "eval_sources.md"
 CLASSES = ("normal", "sqli", "xss", "brute_force", "traffic_spike")
-SOURCES = ("rule", "ml", "hybrid")
+SOURCES = ("rule", "ml")
 
 
 def _setting(name: str, default: str) -> str:
@@ -129,12 +129,12 @@ def _format_report(
     generated_at: str,
 ) -> str:
     lines = [
-        "# Hybrid detection evaluation",
+        "# Detection source evaluation",
         "",
         f"- Generated: {generated_at}",
         f"- Dataset: `{DATASET.relative_to(ROOT)}` (seed 777; {len(logs)} logs)",
         f"- ML status before run: enabled `{status.get('enabled')}`, reachable `{status.get('reachable')}`, mode `{status.get('mode')}`",
-        "- A mode counts only detections whose `source` exactly matches that mode; events without a matching detection are predicted as `normal`.",
+        "- Each event has one source: Varish's ML rules (`rule`) or the LSTM (`ml`). No combined source is produced.",
         "- Per-class metrics use one-vs-rest labels from each input log. Macro F1 is the unweighted mean across the five classes.",
         "",
         "## Detection counts by source",
@@ -152,13 +152,6 @@ def _format_report(
             lines.append(f"| {source} | {label} | {item['precision']:.3f} | {item['recall']:.3f} | {item['f1']:.3f} | {item['tp']} | {item['fp']} | {item['fn']} |")
         lines.append(f"| {source} | **Macro F1** | — | — | **{results[source]['macro_f1']:.3f}** | — | — | — |")
 
-    comparison = results["hybrid"]["macro_f1"] >= results["rule"]["macro_f1"]
-    lines.extend([
-        "",
-        "## Comparison",
-        "",
-        f"Hybrid macro F1 is **{results['hybrid']['macro_f1']:.3f}** versus rules-only **{results['rule']['macro_f1']:.3f}**. Hybrid is at least as good as rules alone: **{'YES' if comparison else 'NO'}**.",
-    ])
     for title, key in (("False positives (up to 10 per source)", "false_positives"), ("Misses (up to 10 per source)", "misses")):
         lines.extend(["", f"## {title}", ""])
         for source in SOURCES:
@@ -275,8 +268,8 @@ def run(args: argparse.Namespace) -> int:
         print(f"  {source}: {counts[source]}")
     for source in SOURCES:
         print(f"{source} macro F1: {results[source]['macro_f1']:.3f}")
-    print(f"Hybrid at least as good as rules alone: {'YES' if results['hybrid']['macro_f1'] >= results['rule']['macro_f1'] else 'NO'}")
-    print(f"Saved detailed tables and up to 10 false positives/misses per source to {REPORT.relative_to(ROOT)}")
+    print("Events are assigned to one source only: Varish rules or LSTM.")
+    print(f"Saved source tables and up to 10 false positives/misses per source to {REPORT.relative_to(ROOT)}")
     return 0
 
 

@@ -40,7 +40,7 @@ class DetectionOut(BaseModel):
     reason: str
     ml_score: float | None = None
     ml_label: str | None = None
-    source: Literal["rule", "ml", "hybrid"] = "rule"
+    source: Literal["rule", "ml"] = "rule"
     created_at: datetime
     incident_code: str | None = None
 
@@ -49,8 +49,6 @@ class DetectionOut(BaseModel):
     def default_missing_source(cls, value):
         if value in {"ml", "lstm"}:
             return "ml"
-        if value == "hybrid":
-            return "hybrid"
         return "rule"
 
     model_config = ConfigDict(from_attributes=True)
@@ -73,7 +71,7 @@ class IncidentOut(BaseModel):
     action_result: dict | None = None
     ml_score: float | None = None
     ml_label: str | None = None
-    source: Literal["rule", "ml", "hybrid"] = "rule"
+    source: Literal["rule", "ml"] = "rule"
     created_at: datetime
     updated_at: datetime
 
