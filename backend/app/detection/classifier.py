@@ -69,21 +69,26 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
             label = "sqli"
 
         probabilities = result.get("probabilities") or {}
-        confidence = result.get("confidence")
-        if label == "normal":
-            normal_confidence = confidence
-            if normal_confidence is None:
-                normal_confidence = probabilities.get("normal")
-            if normal_confidence is None:
-                raise ValueError("ML response is missing normal confidence")
-            score = 1.0 - float(normal_confidence)
-        else:
-            # Read the class probability, with confidence as the service fallback.
-            service_label = "sql_injection" if label == "sqli" else label
-            score = probabilities.get(label, probabilities.get(service_label, confidence))
-            if score is None:
-                raise ValueError("ML response is missing attack probability")
-            score = float(score)
+        # Varish's `score` is the anomaly score (1 - P(normal)) for LSTM
+        # results. It is comparable across labels; `confidence` is only the
+        # probability of the winning class and can misleadingly look like a
+        # calibrated certainty. Keep fallbacks for older service responses.
+        score = result.get("score")
+        if score is None:
+            confidence = result.get("confidence")
+            if label == "normal":
+                normal_confidence = confidence
+                if normal_confidence is None:
+                    normal_confidence = probabilities.get("normal")
+                if normal_confidence is None:
+                    raise ValueError("ML response is missing normal confidence")
+                score = 1.0 - float(normal_confidence)
+            else:
+                service_label = "sql_injection" if label == "sqli" else label
+                score = probabilities.get(label, probabilities.get(service_label, confidence))
+                if score is None:
+                    raise ValueError("ML response is missing attack probability")
+        score = float(score)
 
         if not 0.0 <= score <= 1.0:
             raise ValueError("ML score must be between 0 and 1")

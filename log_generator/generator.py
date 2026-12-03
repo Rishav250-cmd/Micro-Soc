@@ -140,11 +140,13 @@ def generate_brute_force_logs(
     attempts: int = 8,
     success: bool = False,
     seed: int | None = None,
+    rule_eligible: bool = True,
 ) -> list[LogEvent]:
-    """Generate failed login attempts, optionally followed by a success.
+    """Generate failed logins, optionally as a rule or model sequence.
 
-    ``attempts`` is the number of 401 responses. Gaps are 3 to 8 seconds and
-    the full sequence stays within 60 seconds so the detection rule can count it.
+    Rule-eligible sessions send at least five failures inside ten seconds.
+    Model-style sessions spread the same failures across a longer window so
+    Varish's LSTM sees the behavior without its exact login rule firing.
     """
     if attempts < 5:
         raise ValueError("attempts must be at least 5 to exercise the brute-force rule")
@@ -161,8 +163,9 @@ def generate_brute_force_logs(
     for index in range(request_count):
         if index:
             remaining_gaps = total_gaps - index
-            max_gap = min(8, 60 - elapsed - 3 * remaining_gaps)
-            gap = rng.randint(3, max_gap)
+            min_gap, preferred_max = (1, 2) if rule_eligible else (3, 5)
+            max_gap = min(preferred_max, 60 - elapsed - min_gap * remaining_gaps)
+            gap = rng.randint(min_gap, max_gap)
             current_time += timedelta(seconds=gap)
             elapsed += gap
 
@@ -172,7 +175,7 @@ def generate_brute_force_logs(
                 "time": current_time.isoformat(timespec="seconds"),
                 "ip": attacker_ip,
                 "method": "POST",
-                "url": "/login",
+                "url": "/login" if rule_eligible else "/session",
                 "status": 200 if is_success else 401,
                 "payload": "user=alice&password=example",
                 "label": "brute_force",
@@ -187,15 +190,18 @@ def generate_traffic_spike_logs(
     start_time: datetime | str,
     count: int = 80,
     seed: int | None = None,
+    rule_eligible: bool = True,
 ) -> list[LogEvent]:
-    """Generate a same-IP GET burst, with all requests inside eight seconds."""
-    if count < 51:
+    """Generate same-IP traffic bursts, rule-triggering or LSTM-oriented."""
+    if rule_eligible and count < 51:
         raise ValueError("count must be at least 51 to exercise the traffic-spike rule")
+    if not rule_eligible and count < 6:
+        raise ValueError("count must be at least 6 for an LSTM traffic sequence")
 
     start = _parse_start_time(start_time)
     rng = random.Random(seed)
-    urls = ["/", "/products", "/api/items"]
-    span_seconds = 7.9
+    urls = ["/", "/products", "/api/items", "/api/search", "/status", "/catalog"]
+    span_seconds = 7.9 if rule_eligible else 4.9
     gap_seconds = span_seconds / (count - 1)
     events: list[LogEvent] = []
 

@@ -74,25 +74,28 @@ def build_dataset(
 
     # Each behavior-based attack remains a coherent session or burst, while
     # session starts are distributed across the overall time range.
-    for index in range(6):
-        session_start = _timeline_position(timeline_start, timeline_seconds, index + 1, 7)
+    for index in range(8):
+        session_start = _timeline_position(timeline_start, timeline_seconds, index + 1, 9)
         attack_logs.extend(
             generate_brute_force_logs(
                 attacker_ip=f"198.51.100.{100 + index}",
                 start_time=session_start,
                 attempts=8,
                 seed=rng.randrange(2**32),
+                rule_eligible=index % 2 == 0,
             )
         )
 
-    for index in range(4):
-        burst_start = _timeline_position(timeline_start, timeline_seconds, index + 1, 5)
+    for index in range(8):
+        burst_start = _timeline_position(timeline_start, timeline_seconds, index + 1, 9)
+        rule_eligible = index % 2 == 0
         attack_logs.extend(
             generate_traffic_spike_logs(
                 attacker_ip=f"203.0.113.{100 + index}",
                 start_time=burst_start,
-                count=80,
+                count=80 if rule_eligible else 12,
                 seed=rng.randrange(2**32),
+                rule_eligible=rule_eligible,
             )
         )
 

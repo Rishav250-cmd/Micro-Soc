@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="styles.css">
     <script src="api.js?v=20261203b" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.2/chart.umd.min.js" defer></script>
-    <script src="app.js?v=20261203b" defer></script>
+    <script src="app.js?v=20261203c" defer></script>
   </head>
   <body>
     <div class="wrap">
@@ -85,7 +85,7 @@
             </article>
             <article class="stat-card">
               <div class="stat-heading"><span class="stat-icon icon-score">∿</span><span>Average ML score</span></div>
-              <strong id="average-ml-score">—</strong><small>Across scored incidents</small>
+              <strong id="average-ml-score" title="Mean LSTM anomaly score (1 − P(normal)); a high value means the model assigned little probability to normal traffic, not a guarantee of certainty.">—</strong><small>Mean 1 − P(normal); high is anomalous, not certainty</small>
             </article>
           </section>
         </section>

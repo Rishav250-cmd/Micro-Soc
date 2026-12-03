@@ -80,7 +80,9 @@
   let sourceChartInstance = null;
   let refreshTimer = null;
   let isLoading = false;
+  let reloadRequested = false;
   let lastRenderedRows = null;
+  let lastRenderedStats = null;
   let currentPending = [];
   const approvalMessages = new Map();
   const approvalsInFlight = new Set();
@@ -113,14 +115,23 @@
   }
 
   function formatTime(value) {
-    const date = new Date(value);
+    const date = parseApiTime(value);
     if (Number.isNaN(date.getTime())) return "—";
     return new Intl.DateTimeFormat(undefined, {
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "Asia/Kolkata",
     }).format(date);
+  }
+
+  function parseApiTime(value) {
+    if (typeof value !== "string") return new Date(value);
+    // SQLite stores naive datetimes as UTC. Treat them as UTC before rendering
+    // so the table, sorting, and header clock consistently use India time.
+    const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+    return new Date(hasZone ? value : `${value}Z`);
   }
 
   function renderCounters(incidents, stats) {
@@ -138,16 +149,13 @@
     const threatPercent = total ? Math.round((highCritical / total) * 100) : 0;
     const ringLength = 2 * Math.PI * 50;
     elements.threatRingLabel.textContent = `${threatPercent}%`;
-    elements.threatRingFill.setAttribute(
-      "stroke-dasharray",
-      `${(ringLength * threatPercent) / 100} ${ringLength}`,
-    );
+    elements.threatRingFill.setAttribute("stroke-dashoffset", String(ringLength * (1 - threatPercent / 100)));
     elements.ruleCount.textContent = bySource.rule || 0;
     elements.mlCount.textContent = bySource.ml || 0;
     const averageMlScore = stats.avg_ml_score;
     elements.averageMlScore.textContent = averageMlScore === null || averageMlScore === undefined
       ? "—"
-      : Number(averageMlScore).toFixed(2);
+      : Number(averageMlScore).toFixed(4);
     elements.eventsTotal.textContent = `${incidents.length} events`;
   }
 
@@ -321,7 +329,7 @@
       ["approval", incident.approval],
       ["status", incident.status],
       ["verified", incident.verified],
-      ["created_at", incident.created_at],
+      ["created_at", formatTime(incident.created_at)],
       ["ml_score", incident.ml_score],
       ["ml_label", incident.ml_label],
       ["source", incident.source],
@@ -337,6 +345,14 @@
         : field === "source" ? readable(value) : String(value);
       elements.detailFields.append(label, detail);
     });
+
+    if (incident.action_result && typeof incident.action_result === "object") {
+      const label = document.createElement("dt");
+      label.textContent = "action result";
+      const detail = document.createElement("dd");
+      detail.textContent = incident.action_result.message || incident.action_result.status || "—";
+      elements.detailFields.append(label, detail);
+    }
 
     renderInvestigation(incident);
     if (incident.detection_id && !window.MicroSOCAPI.USE_FAKE_DATA) {
@@ -409,7 +425,15 @@
       const approvalCell = document.createElement("td");
       approvalCell.appendChild(makePill(approvalLabel(incident), "approval"));
       const statusCell = document.createElement("td");
-      statusCell.appendChild(makePill(incident.status, "status"));
+      const statusPill = makePill(incident.status, "status");
+      if (incident.approval === "approved" && incident.status === "failed") {
+        statusPill.textContent = "Action failed";
+        statusPill.title = "The analyst approved the action, but the response action or approval resume failed.";
+      } else if (incident.approval === "approved" && incident.status === "executed") {
+        statusPill.textContent = "Executed";
+        statusPill.title = "The analyst approved the action and it completed successfully.";
+      }
+      statusCell.appendChild(statusPill);
       const sourceCell = document.createElement("td");
       sourceCell.appendChild(makePill(incident.source || "rule", "source"));
       const mlScoreCell = document.createElement("td");
@@ -464,7 +488,7 @@
       .filter((incident) => status === "all" || incident.status === status)
       .filter((incident) => source === "all" || (incident.source || "rule") === source)
       .filter((incident) => !ipSearch || String(incident.ip).toLowerCase().includes(ipSearch))
-      .sort((left, right) => new Date(right.created_at) - new Date(left.created_at));
+      .sort((left, right) => parseApiTime(right.created_at) - parseApiTime(left.created_at));
 
     elements.showingCount.textContent = `Showing ${filtered.length} of ${allIncidents.length}`;
     renderIncidents(filtered);
@@ -555,8 +579,9 @@
   }
 
   async function refreshAfterAction() {
-    while (isLoading) {
-      await new Promise((resolve) => window.setTimeout(resolve, 50));
+    if (isLoading) {
+      reloadRequested = true;
+      return;
     }
     await loadDashboard();
   }
@@ -642,11 +667,21 @@
       }
       allIncidents = incidents;
       renderCounters(incidents, stats);
-      renderCharts(stats);
+      const statsKey = JSON.stringify(stats);
+      if (statsKey !== lastRenderedStats) {
+        renderCharts(stats);
+        lastRenderedStats = statsKey;
+      }
       applyFilters();
       renderApprovals(pending);
       elements.approvalsTotal.textContent = pending.length;
-      elements.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+      const istTime = new Intl.DateTimeFormat(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        timeZone: "Asia/Kolkata",
+      }).format(new Date());
+      elements.lastUpdated.textContent = `Updated ${istTime} IST`;
       elements.pageError.hidden = true;
       elements.connectionStatus.className = window.MicroSOCAPI.USE_FAKE_DATA
         ? "connection-indicator connection-demo"
@@ -674,16 +709,30 @@
       }
     } finally {
       isLoading = false;
+      if (reloadRequested) {
+        reloadRequested = false;
+        window.setTimeout(loadDashboard, 0);
+      } else if (elements.autoRefresh.checked) {
+        scheduleNextRefresh();
+      }
     }
+  }
+
+  function scheduleNextRefresh() {
+    if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+    refreshTimer = window.setTimeout(() => {
+      refreshTimer = null;
+      loadDashboard();
+    }, 5000);
   }
 
   function updateRefreshTimer() {
     if (refreshTimer !== null) {
-      window.clearInterval(refreshTimer);
+      window.clearTimeout(refreshTimer);
       refreshTimer = null;
     }
     if (elements.autoRefresh.checked) {
-      refreshTimer = window.setInterval(loadDashboard, 5000);
+      if (!isLoading) scheduleNextRefresh();
     }
   }
 
