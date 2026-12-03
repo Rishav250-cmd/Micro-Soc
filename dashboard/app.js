@@ -91,6 +91,13 @@
     return LABELS[text] || text.replaceAll("_", " ");
   }
 
+  function approvalLabel(incident) {
+    if (incident.approval === "not_required" && incident.status === "open" && !incident.action) {
+      return "Not reviewed";
+    }
+    return readable(incident.approval);
+  }
+
   function makeCell(value, className) {
     const cell = document.createElement("td");
     cell.textContent = value;
@@ -323,7 +330,9 @@
       const label = document.createElement("dt");
       label.textContent = field.replaceAll("_", " ");
       const detail = document.createElement("dd");
-      detail.textContent = value === null || value === undefined
+      detail.textContent = field === "approval"
+        ? approvalLabel(incident)
+        : value === null || value === undefined
         ? "—"
         : field === "source" ? readable(value) : String(value);
       elements.detailFields.append(label, detail);
@@ -398,7 +407,7 @@
       const severityCell = document.createElement("td");
       severityCell.appendChild(makePill(incident.severity, "severity"));
       const approvalCell = document.createElement("td");
-      approvalCell.appendChild(makePill(incident.approval, "approval"));
+      approvalCell.appendChild(makePill(approvalLabel(incident), "approval"));
       const statusCell = document.createElement("td");
       statusCell.appendChild(makePill(incident.status, "status"));
       const sourceCell = document.createElement("td");

@@ -19,6 +19,10 @@ The API is available at `http://127.0.0.1:8000`. The SQLite database file `micro
 
 Set `ML_MODE=stateful` to send one current log to `/predict`; Varish's `ml/rules.py` checks the event first and the service falls back to LSTM inference when no rule matches. The per-IP LSTM history stays in memory, so restart the ML service before every dataset load in stateful mode. Set `ML_MODE=stateless` to send up to three same-IP logs from the database to `/predict_stateless` in time order; this mode runs the LSTM only.
 
+## Response agent and approvals
+
+The backend bridge defaults the response agent to the live backend MCP tools at `http://localhost:8000/mcp/tools`; set `USE_MOCK_MCP=true` only when you want simulated actions. High and critical rate-limit or block actions wait in the approval queue. If the agent cannot finish its recommendation for a high or critical detection, the backend proposes a block for analyst review and does not execute it automatically.
+
 ## Endpoints
 
 | Method | Path | Purpose |

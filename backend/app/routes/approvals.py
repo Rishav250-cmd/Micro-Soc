@@ -6,7 +6,9 @@ from sqlalchemy.orm import Session
 from app.agent_bridge import ensure_repository_root_on_path
 from app.database.db import get_db
 from app.database.models import Incident
+from app.config import MCP_LIMIT_PER_MINUTE
 from app.database.schemas import ApprovalRequest
+from app.mcp.tools import block_ip, rate_limit_ip
 from app.services.incident_service import add_action_log
 
 router = APIRouter()
@@ -26,7 +28,12 @@ def pending_approvals(db: Session = Depends(get_db)) -> list[dict]:
             "code": incident.code,
             "ip": incident.ip,
             "action": incident.action,
-            "reason": incident.action_reason,
+            "reason": (
+                "The response agent could not complete its recommendation. Review this proposed action."
+                if isinstance(incident.action_result, dict)
+                and incident.action_result.get("source") == "backend_fallback"
+                else incident.action_reason
+            ),
             "severity": incident.severity,
         }
         for incident in incidents
@@ -48,6 +55,63 @@ def decide_approval(
         raise HTTPException(status_code=409, detail=f"Incident {incident_code} is already rejected")
     if incident.approval != "pending" or incident.status != "pending_approval":
         raise HTTPException(status_code=409, detail=f"Incident {incident_code} is not awaiting approval")
+
+    fallback_review = (
+        isinstance(incident.action_result, dict)
+        and incident.action_result.get("source") == "backend_fallback"
+    )
+    if fallback_review:
+        if body.decision == "rejected":
+            incident.approval = "rejected"
+            incident.status = "closed"
+            incident.action_result = {
+                "status": "skipped",
+                "source": "backend_fallback",
+                "message": "The analyst rejected the proposed fallback action.",
+            }
+            db.commit()
+            add_action_log(
+                db,
+                incident_code,
+                "approval",
+                {"decision": body.decision, "reviewer": body.reviewer},
+                incident.action_result,
+            )
+            return {
+                "status": "success",
+                "incident_id": incident_code,
+                "approval_status": "rejected",
+                "reviewer": body.reviewer,
+                "result": incident.action_result,
+            }
+
+        incident.approval = "approved"
+        db.commit()
+        fallback_action = incident.action_result.get("requested_action") or incident.action
+        fallback_reason = incident.action_reason or "Analyst-approved fallback action"
+        if fallback_action == "block_ip":
+            result = block_ip(db, incident.ip, fallback_reason, incident.code)
+        elif fallback_action == "rate_limit":
+            result = rate_limit_ip(
+                db,
+                incident.ip,
+                fallback_reason,
+                incident.code,
+                limit_per_minute=MCP_LIMIT_PER_MINUTE,
+            )
+        else:
+            raise HTTPException(status_code=409, detail="Unsupported fallback action")
+        incident.action_result = result.model_dump()
+        incident.approval = "approved"
+        incident.status = "executed" if result.status == "success" else "failed"
+        db.commit()
+        return {
+            "status": result.status,
+            "incident_id": incident_code,
+            "approval_status": "approved",
+            "reviewer": body.reviewer,
+            "result": result.model_dump(),
+        }
 
     # Store the decision before resuming the interrupted graph.
     incident.approval = body.decision

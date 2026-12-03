@@ -1,6 +1,7 @@
 """Run Vaibhav's response agent once for a saved incident."""
 
 import logging
+import ipaddress
 
 from app.agent_bridge import ensure_repository_root_on_path
 from app.database.db import SessionLocal
@@ -101,6 +102,18 @@ def run_agent_for_detection(detection) -> dict:
             if result.get("paused_for_approval") is True:
                 incident.approval = "pending"
                 incident.status = "pending_approval"
+            elif isinstance(action_result, dict) and action_result.get("status") == "pending_approval":
+                proposed_action = recommendation.get("action")
+                incident.action = proposed_action
+                incident.approval = "pending"
+                incident.status = "pending_approval"
+                incident.action_result = {
+                    "status": "awaiting_approval",
+                    "source": "backend_fallback",
+                    "requested_action": proposed_action,
+                    "message": "Analyst review is required before this action.",
+                }
+                incident.action_reason = recommendation.get("reason", detection_data["reason"])
             else:
                 incident.action_result = action_result
                 incident.status = (
@@ -116,9 +129,32 @@ def run_agent_for_detection(detection) -> dict:
             with SessionLocal() as db:
                 incident = db.query(Incident).filter(Incident.code == expected_code).first()
                 if incident is not None:
-                    incident.status = "failed"
-                    incident.action_result = {"status": "failed", "message": str(exc)}
-                    incident.action_reason = f"Response agent failed: {exc}"
+                    try:
+                        ipaddress.ip_address(detection_data["ip"])
+                        valid_source_ip = True
+                    except ValueError:
+                        valid_source_ip = False
+                    if (
+                        valid_source_ip
+                        and detection_data["severity"] in {"high", "critical"}
+                        and detection_data["score"] >= 0.8
+                    ):
+                        incident.action = "block_ip"
+                        incident.approval = "pending"
+                        incident.status = "pending_approval"
+                        incident.action_result = {
+                            "status": "awaiting_approval",
+                            "source": "backend_fallback",
+                            "message": "Analyst review is required before this fallback action.",
+                        }
+                        incident.action_reason = (
+                            "The response agent could not complete its recommendation. "
+                            f"Review the proposed IP block. Agent error: {exc}"
+                        )
+                    else:
+                        incident.status = "failed"
+                        incident.action_result = {"status": "failed", "message": str(exc)}
+                        incident.action_reason = f"Response agent failed: {exc}"
                     db.commit()
                     add_action_log(
                         db,

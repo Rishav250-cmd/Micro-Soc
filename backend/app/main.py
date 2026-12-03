@@ -13,6 +13,7 @@ from app.database.db import (
     Base,
     engine,
     ensure_detection_ml_columns,
+    ensure_failed_agent_review_queue,
     ensure_incident_agent_columns,
     ensure_log_status_columns,
 )
@@ -33,6 +34,7 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_log_status_columns()
     ensure_incident_agent_columns()
+    ensure_failed_agent_review_queue()
     ensure_detection_ml_columns()
     async with mcp.session_manager.run():
         yield

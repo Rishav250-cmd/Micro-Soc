@@ -1,6 +1,8 @@
 """SQLite engine and database session helpers."""
 
-from sqlalchemy import create_engine, inspect
+import ipaddress
+
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 DATABASE_URL = "sqlite:///./microsoc.db"
@@ -45,6 +47,56 @@ def ensure_incident_agent_columns() -> None:
             connection.exec_driver_sql(
                 "ALTER TABLE incidents ADD COLUMN agent_started BOOLEAN NOT NULL DEFAULT 0"
             )
+
+
+def ensure_failed_agent_review_queue() -> None:
+    """Queue failed high-risk agent runs for analyst review without acting."""
+    tables = set(inspect(engine).get_table_names())
+    if not {"incidents", "blocked_ips", "action_logs"}.issubset(tables):
+        return
+    columns = {column["name"] for column in inspect(engine).get_columns("incidents")}
+    if not {"agent_started", "action_result"}.issubset(columns):
+        return
+
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "UPDATE incidents "
+            "SET action = 'block_ip', approval = 'pending', status = 'pending_approval', "
+            "action_reason = 'The response agent failed before completing its recommendation. "
+            "Review the proposed IP block. Previous agent error: ' || COALESCE(action_reason, ''), "
+            "action_result = '{\"status\":\"awaiting_approval\",\"source\":\"backend_fallback\","
+            "\"message\":\"Analyst review is required before this fallback action.\"}' "
+            "WHERE agent_started = 1 AND status = 'failed' AND approval = 'not_required' "
+            "AND action IS NULL AND severity IN ('high', 'critical') AND score >= 0.8 "
+            "AND action_result IS NOT NULL "
+            "AND NOT EXISTS (SELECT 1 FROM action_logs log "
+            "WHERE log.incident_id = incidents.code AND log.result_status = 'success') "
+            "AND NOT EXISTS (SELECT 1 FROM blocked_ips blocked "
+            "WHERE blocked.incident_id = incidents.code AND blocked.active = 1)"
+        )
+
+        pending_rows = connection.execute(
+            text(
+                "SELECT code, ip FROM incidents "
+                "WHERE approval = 'pending' AND status = 'pending_approval'"
+            )
+        ).all()
+        for code, address in pending_rows:
+            try:
+                ipaddress.ip_address(address)
+            except ValueError:
+                connection.execute(
+                    text(
+                        "UPDATE incidents SET approval = 'not_required', status = 'failed', "
+                        "action = NULL, action_result = :result, "
+                        "action_reason = 'Cannot propose a response action: invalid source IP.' "
+                        "WHERE code = :code AND approval = 'pending'"
+                    ),
+                    {
+                        "code": code,
+                        "result": '{"status":"failed","message":"Invalid source IP; no action was proposed."}',
+                    },
+                )
 
 
 def ensure_detection_ml_columns() -> None:
