@@ -6,6 +6,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from response_agent.config import (
+    GOOGLE_API_KEY,
     LLM_MODEL,
     LLM_TEMPERATURE,
     LLM_REQUEST_TIMEOUT_SECONDS,
@@ -102,13 +103,19 @@ def _fallback_recommendation(detection) -> Recommendation:
     approval_required = action == "block_ip" or (
         action == "rate_limit" and detection.severity in {"high", "critical"}
     )
+    if not GOOGLE_API_KEY.strip():
+        availability_note = "GOOGLE_API_KEY is missing from the project .env"
+    elif quota_is_exhausted():
+        availability_note = "Gemini's request quota is exhausted"
+    else:
+        availability_note = "Gemini could not complete the planning request"
     return Recommendation(
         incident_id=f"inc_{detection.event_id}",
         action=action,
         reason=(
             f"Local response policy recommends {action} for {detection.severity} "
             f"{detection.attack_type} (score {detection.score:.4f}); "
-            "Gemini is unavailable, so this recommendation uses the detection evidence."
+            f"{availability_note}; this recommendation uses the detection evidence."
         ),
         needs_approval=approval_required,
     )
@@ -117,7 +124,7 @@ def _fallback_recommendation(detection) -> Recommendation:
 def decision_node(state: AgentState) -> dict:
     detection = state["detection"]
     investigation_notes = state.get("investigation_notes") or "No additional analysis."
-    if quota_is_exhausted():
+    if not GOOGLE_API_KEY.strip() or quota_is_exhausted():
         recommendation = _fallback_recommendation(detection)
         return {
             "recommendation": recommendation,
