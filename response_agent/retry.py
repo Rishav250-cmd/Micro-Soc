@@ -51,6 +51,7 @@ def retry_and_fallback_node(state: AgentState) -> dict:
             "status": "failed",
             "tool": original_action,
             "fallback_attempted": fallback_action,
+            "message": last_error,
         },
         "retry_count": attempts,
         "fallback_used": fallback_action,

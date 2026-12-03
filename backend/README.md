@@ -1,6 +1,6 @@
 # MicroSOC Backend
 
-MicroSOC accepts network logs, stores them in SQLite, and creates detections when its rules find attack patterns.
+MicroSOC accepts network logs, stores them in SQLite, and creates one-source detections from Varish's ML service. In stateful mode the service checks `ml/rules.py` first and uses the LSTM when no rule matches; the backend's rules are only the fallback when ML is unavailable.
 
 ## Run the API
 
@@ -15,18 +15,28 @@ uvicorn app.main:app --reload
 
 The API is available at `http://127.0.0.1:8000`. The SQLite database file `microsoc.db` is created in this directory when the app starts. Interactive API documentation is at `http://127.0.0.1:8000/docs`.
 
+## ML request mode
+
+Set `ML_MODE=stateful` to send one current log to `/predict`; Varish's `ml/rules.py` checks the event first and the service falls back to LSTM inference when no rule matches. The per-IP LSTM history stays in memory, so restart the ML service before every dataset load in stateful mode. Set `ML_MODE=stateless` to send up to three same-IP logs from the database to `/predict_stateless` in time order; this mode runs the LSTM only.
+
+## Response agent and approvals
+
+The backend bridge defaults the response agent to the live backend MCP tools at `http://localhost:8000/mcp/tools`; set `USE_MOCK_MCP=true` only when you want simulated actions. High and critical rate-limit or block actions wait in the approval queue. If the agent cannot finish its recommendation for a high or critical detection, the backend proposes a block for analyst review and does not execute it automatically.
+
 ## Endpoints
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Check that the API is running. |
-| `POST` | `/logs` | Save one log event or a list of events, then run detection rules. |
+| `POST` | `/logs` | Save one log event or a list of events, then classify it in the background. |
 | `GET` | `/logs` | List recent logs; supports `limit` and `ip` filters. |
-| `GET` | `/detections` | List detections; supports `attack_type`, `severity`, `ip`, and `limit` filters. |
+| `GET` | `/detections` | List detections; supports `attack_type`, `severity`, `ip`, `source`, and `limit` filters. |
 | `GET` | `/detections/{id}` | Get one detection by ID. |
 | `POST` | `/detections/seed` | Insert five sample detections for dashboard development. |
-| `GET` | `/incidents` | List incidents keyed by codes such as `inc_12`. |
+| `GET` | `/incidents` | List incidents keyed by codes such as `inc_12`; supports `source=rule` or `source=ml`. |
+| `GET` | `/incidents/stats` | Return incident counts by status, attack type, severity, and source, plus average ML score. |
 | `GET` | `/incidents/{incident_id}` | Get an incident by its code. |
+| `GET` | `/ml/status` | Report ML configuration and service reachability. |
 | `POST` | `/approvals/{incident_id}` | Record `approved` or `rejected`, then resume the response agent. |
 | `POST` | `/mcp/tools/alert` | Response agent HTTP action endpoint. |
 | `POST` | `/mcp/tools/rate_limit` | Apply the configured rate limit (10 requests/minute by default). |
@@ -36,10 +46,7 @@ The API is available at `http://127.0.0.1:8000`. The SQLite database file `micro
 | `GET` | `/report` | Generate the backend-only incident report. |
 | `GET` | `/blocked-ips` | List IPs blocked by approved actions. |
 
-Each detected event creates one incident with code `inc_<event_id>`. If more
-than one rule matches an event, the backend keeps the detection with the
-highest score. New detections run through the response agent in a background
-task. Set `MCP_SERVER_URL=http://localhost:8000/mcp/tools` and
+Each detected event creates at most one incident with code `inc_<event_id>`. The source is `rule` for a Varish ML rule match or backend fallback, and `ml` for an LSTM result. The backend never combines the two into a hybrid detection. New detections run through the response agent in a background task. Set `MCP_SERVER_URL=http://localhost:8000/mcp/tools` and
 `USE_MOCK_MCP=false` in the server environment to use the live HTTP tools.
 
 Tool requests contain `incident_id`, `ip`, `attack_type`, `severity`, and
@@ -89,7 +96,7 @@ curl -X POST http://127.0.0.1:8000/logs \
 The response contains the saved log ID. View detections and filter them:
 
 ```bash
-curl 'http://127.0.0.1:8000/detections?attack_type=sql_injection&limit=10'
+curl 'http://127.0.0.1:8000/detections?attack_type=sqli&limit=10'
 curl 'http://127.0.0.1:8000/detections?severity=critical&ip=192.0.2.10'
 curl http://127.0.0.1:8000/detections/1
 ```

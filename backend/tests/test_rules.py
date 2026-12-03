@@ -61,7 +61,7 @@ def test_detects_sql_injection(payload: str) -> None:
     result = detect_sqli({"url": "/search", "payload": payload})
 
     assert result is not None
-    assert result["attack_type"] == "sql_injection"
+    assert result["attack_type"] == "sqli"
     assert result["severity"] in {"low", "medium", "high", "critical"}
     assert 0 <= result["score"] <= 1
     assert "pattern" in result["reason"]

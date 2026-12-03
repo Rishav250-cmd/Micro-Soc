@@ -2,6 +2,7 @@
 
 import json
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
@@ -38,6 +39,9 @@ def incident_view(incident: Incident, include_action_logs: bool = False, db: Ses
         "approval": incident.approval,
         "verified": incident.verified,
         "action_result": incident.action_result,
+        "ml_score": incident.ml_score,
+        "ml_label": incident.ml_label,
+        "source": incident.source,
         "created_at": incident.created_at,
         "updated_at": incident.updated_at,
     }
@@ -74,10 +78,11 @@ def read_incidents(
     status: str | None = None,
     attack_type: str | None = None,
     ip: str | None = None,
+    source: Literal["rule", "ml"] | None = None,
     limit: int = Query(default=100, ge=1),
     db: Session = Depends(get_db),
 ) -> list[Incident]:
-    return list_incidents(db, status=status, attack_type=attack_type, ip=ip, limit=limit)
+    return list_incidents(db, status=status, attack_type=attack_type, ip=ip, source=source, limit=limit)
 
 
 @router.get("/stats")
@@ -91,18 +96,44 @@ def incident_stats(db: Session = Depends(get_db)) -> dict:
         "by_status": counts_by(Incident.status),
         "by_attack_type": counts_by(Incident.attack_type),
         "by_severity": counts_by(Incident.severity),
+        "by_source": _incident_counts_by_source(db),
+        "avg_ml_score": _average_ml_score(db),
     }
+
+
+def _incident_counts_by_source(db: Session) -> dict[str, int]:
+    counts = {source: 0 for source in ("rule", "ml")}
+    rows = (
+        db.query(Detection.source, func.count(Incident.id))
+        .join(Incident, Incident.detection_id == Detection.id)
+        .group_by(Detection.source)
+        .all()
+    )
+    for source, count in rows:
+        if source in counts:
+            counts[source] = count
+    return counts
+
+
+def _average_ml_score(db: Session) -> float | None:
+    value = (
+        db.query(func.avg(Detection.ml_score))
+        .join(Incident, Incident.detection_id == Detection.id)
+        .filter(Detection.source == "ml")
+        .scalar()
+    )
+    return round(float(value), 4) if value is not None else None
 
 
 @router.post("/seed")
 def seed_incidents(db: Session = Depends(get_db)) -> dict:
     """Create five fake incidents for Trisha's dashboard."""
     samples = [
-        ("sql_injection", "high", 0.91, "SQL injection pattern matched."),
+        ("sqli", "high", 0.91, "SQL injection pattern matched."),
         ("xss", "high", 0.95, "Script tag pattern matched."),
         ("brute_force", "high", 0.90, "Repeated login failures detected."),
         ("traffic_spike", "medium", 0.82, "Request volume exceeded the threshold."),
-        ("sql_injection", "critical", 0.99, "DROP TABLE pattern matched."),
+        ("sqli", "critical", 0.99, "DROP TABLE pattern matched."),
     ]
     created = []
     for index, (attack_type, severity, score, reason) in enumerate(samples, start=1):

@@ -47,7 +47,7 @@ uvicorn ml.api:app --reload --port 8002
 ```
 
 ### `GET /metrics`
-Returns live in-memory counters: `total_logs_scanned`, `detections_by_class`, `detections_by_source`, `downgraded_false_positives`, `suppressed_alerts`, and `avg_latency_ms`.
+Returns live in-memory counters: `total_logs_scanned`, `detections_by_class`, `detections_by_source`, `downgraded_false_positives`, `suppressed_alerts`, `avg_latency_ms`, and `rule_lstm_shadow_scoring` (`scored_rule_hits`, `average_score`, and `last_score`).
 
 ### `POST /predict?use_rules=true`
 Pass `?use_rules=false` to bypass `ml/rules.py` and run pure LSTM inference (recommended when integrating with an external backend rule engine).
@@ -67,23 +67,28 @@ Pass `?use_rules=false` to bypass `ml/rules.py` and run pure LSTM inference (rec
 **Response:**
 ```json
 {
-  "attack_type": "sqli",
+  "attack_type": "sql_injection",
   "confidence": 0.96,
   "score": 0.96,
   "probabilities": {
     "brute_force": 0.0,
     "normal": 0.0,
-    "sqli": 0.96,
+    "sql_injection": 0.96,
     "traffic_spike": 0.0,
     "xss": 0.0
   },
   "severity": "high",
   "source": "rule",
   "suppressed": false,
-  "reason": "matched sqli pattern: or 1=1"
+  "reason": "matched sql_injection pattern: or 1=1",
+  "lstm_checked": true,
+  "lstm_score": 0.91,
+  "lstm_label": "sqli"
 }
 ```
-- `attack_type`: `normal`, `sqli`, `xss`, `brute_force`, `traffic_spike`
+- On a rule hit, the API adds `lstm_checked`, `lstm_score`, and `lstm_label` after shadow-scoring the same input, with a 300 ms wait limit. If scoring times out or fails, these fields are omitted. This does not change the rule's label, score, source, reason, or other fields. On the LSTM path, these fields are omitted.
+- Set `SCORE_WITH_LSTM_ON_RULE_HIT=false` to skip rule-hit shadow scoring. It defaults to `true`.
+- `attack_type`: `normal`, `sql_injection`, `xss`, `brute_force`, `traffic_spike`
 - `score`: anomaly score (`1 - P(normal)`) in `[0.0, 1.0]`
 - `probabilities`: full 5-class probability distribution
 - `severity`: `none`, `medium`, `high`
@@ -109,5 +114,5 @@ python -m ml.retrain
 - **`score` & `raw_attack_type` semantics:**
   - On the **LSTM path**, `score` is always the raw anomaly probability `1 - P(normal)`. If a non-normal prediction falls below `CONF_THRESHOLD` (`0.65`), `attack_type` is downgraded to `"normal"`, while `raw_attack_type` preserves the original predicted class.
   - On the **rule path**, `score` equals the deterministic rule confidence (`0.95`–`0.98`).
-- **Label mapping:** ML outputs `sqli` (backend uses `sql_injection`); map `sqli` ↔ `sql_injection` in the backend adapter.
+- **Label mapping:** The API uses `sql_injection`. Existing model artifacts and the training notebook may store the internal class as `sqli`; the detector maps that class at the API boundary. Feedback accepts `sql_injection` and translates it for the existing model during retraining.
 - **Training environment & dataset:** Trained in Google Colab on `HttpParamsDataset` (CSIC/HTTP params dataset, external to repo) using `tensorflow`, `scikit-learn`, `pandas`, `numpy`, `matplotlib`, and `seaborn`.

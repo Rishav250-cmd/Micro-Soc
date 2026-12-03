@@ -1,3 +1,4 @@
+/* Warm, rounded dashboard styling based on the supplied visual reference. */
 :root {
   --bg: #e9e7e1;
   --card: #fff;
@@ -68,7 +69,53 @@ html {
 
 * {
   box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0e0e0d;
+    --card: #1a1a18;
+    --ink: #f1efe8;
+    --muted: #99958a;
+    --line: #2a2927;
+    --soft: #222220;
+    --hero: #262522;
+    --hero-ink: #f4f2ec;
+    --low-bg: #1f4636;
+    --low-ink: #8fe0b4;
+    --med-bg: #4a3d12;
+    --med-ink: #f2d36b;
+    --high-bg: #5a2f16;
+    --high-ink: #ffb68a;
+    --crit-bg: #5c1f29;
+    --crit-ink: #ff9aa8;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e0e0d;
+  --card: #1a1a18;
+  --ink: #f1efe8;
+  --muted: #99958a;
+  --line: #2a2927;
+  --soft: #222220;
+  --hero: #262522;
+  --hero-ink: #f4f2ec;
+  --low-bg: #1f4636;
+  --low-ink: #8fe0b4;
+  --med-bg: #4a3d12;
+  --med-ink: #f2d36b;
+  --high-bg: #5a2f16;
+  --high-ink: #ffb68a;
+  --crit-bg: #5c1f29;
+  --crit-ink: #ff9aa8;
+}
+
+* { box-sizing: border-box; }
 
 body {
   margin: 0;

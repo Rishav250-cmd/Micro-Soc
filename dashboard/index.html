@@ -148,19 +148,7 @@
             <div class="tw">
               <table>
                 <caption class="visually-hidden">Recent MicroSOC security incidents</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Time</th>
-                    <th scope="col">Code</th>
-                    <th scope="col">IP</th>
-                    <th scope="col">Attack type</th>
-                    <th scope="col">Severity</th>
-                    <th scope="col">Score</th>
-                    <th scope="col">Action</th>
-                    <th scope="col">Approval</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
+                <thead><tr><th scope="col">Time (IST)</th><th scope="col">Code</th><th scope="col">IP</th><th scope="col">Attack type</th><th scope="col">Severity</th><th scope="col" title="Rule confidence for rule detections; LSTM anomaly score for model detections.">Detection score</th><th scope="col">Action</th><th scope="col">Approval</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col" title="For LSTM detections this is 1 − P(normal); for rule-hit shadow checks it is the predicted-class probability.">LSTM score / shadow</th></tr></thead>
                 <tbody id="incidents-body"></tbody>
               </table>
             </div>
@@ -193,7 +181,9 @@
           <section class="investigation-placeholder" aria-labelledby="investigation-title">
             <div class="eb">Explanation</div>
             <h3 id="investigation-title">Investigation</h3>
-            <p>Investigation explanation will be added on Day 3.</p>
+            <p class="investigation-reason" id="investigation-summary">Open an incident to see its detection explanation.</p>
+            <p class="investigation-model" id="investigation-model">Model output will appear here when available.</p>
+            <span class="investigation-source-note" id="investigation-source-note">Waiting for incident details</span>
           </section>
         </dialog>
       </main>

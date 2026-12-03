@@ -20,22 +20,28 @@
     attackFilter: document.getElementById("filter-attack"),
     severityFilter: document.getElementById("filter-severity"),
     statusFilter: document.getElementById("filter-status"),
+    sourceFilter: document.getElementById("filter-source"),
     ipFilter: document.getElementById("filter-ip"),
     clearFilters: document.getElementById("clear-filters"),
     approvalsTotal: document.getElementById("approvals-total"),
     approvalList: document.getElementById("approval-list"),
     pageError: document.getElementById("page-error"),
+    connectionStatus: document.getElementById("connection-status"),
+    mlStatusChip: document.getElementById("ml-status-chip"),
     dataMode: document.getElementById("data-mode"),
     detailDialog: document.getElementById("incident-dialog"),
     detailTitle: document.getElementById("detail-title"),
     detailFields: document.getElementById("detail-fields"),
+    investigationSummary: document.getElementById("investigation-summary"),
+    investigationModel: document.getElementById("investigation-model"),
+    investigationSourceNote: document.getElementById("investigation-source-note"),
     detailClose: document.getElementById("detail-close"),
     autoRefresh: document.getElementById("auto-refresh-toggle"),
     lastUpdated: document.getElementById("last-updated"),
   };
 
   const LABELS = {
-    sqli: "SQLi",
+    sqli: "SQL injection",
     xss: "XSS",
     brute_force: "Brute force",
     traffic_spike: "Traffic spike",
@@ -55,6 +61,8 @@
     alert: "Alert",
     rate_limit: "Rate limit",
     block_ip: "Block IP",
+    rule: "Rules",
+    ml: "LSTM",
   };
 
   const SEVERITY_KEYS = {
@@ -98,6 +106,13 @@
   let allIncidents = [];
   let refreshTimer = null;
   let isLoading = false;
+  let reloadRequested = false;
+  let lastRenderedRows = null;
+  let lastRenderedStats = null;
+  let currentPending = [];
+  let lastRenderedPending = null;
+  const approvalMessages = new Map();
+  const approvalsInFlight = new Set();
 
   function readable(value) {
     if (value === null || value === undefined || value === "") return "—";
@@ -132,19 +147,29 @@
   }
 
   function formatTime(value) {
-    const date = new Date(value);
+    const date = parseApiTime(value);
     if (Number.isNaN(date.getTime())) return "—";
     return new Intl.DateTimeFormat(undefined, {
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "Asia/Kolkata",
     }).format(date);
+  }
+
+  function parseApiTime(value) {
+    if (typeof value !== "string") return new Date(value);
+    // SQLite stores naive datetimes as UTC. Treat them as UTC before rendering
+    // so the table, sorting, and header clock consistently use India time.
+    const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+    return new Date(hasZone ? value : `${value}Z`);
   }
 
   function renderCounters(incidents, stats) {
     const byStatus = stats.by_status || {};
     const bySeverity = stats.by_severity || {};
+    const bySource = stats.by_source || {};
     const total = Object.values(byStatus).reduce((sum, count) => sum + count, 0);
     const highCritical = (bySeverity.high || 0) + (bySeverity.critical || 0);
 
@@ -219,19 +244,78 @@
     elements.detailTitle.textContent = incident.code || "Incident details";
     elements.detailFields.replaceChildren();
 
-    Object.entries(incident).forEach(([field, value]) => {
+    const fields = [
+      ["code", incident.code],
+      ["ip", incident.ip],
+      ["attack_type", incident.attack_type],
+      ["severity", incident.severity],
+      ["score", incident.score],
+      ["action", incident.action],
+      ["approval", incident.approval],
+      ["status", incident.status],
+      ["verified", incident.verified],
+      ["created_at", formatTime(incident.created_at)],
+      ["ml_score", incident.ml_score],
+      ["ml_label", incident.ml_label],
+      ["source", incident.source],
+    ];
+    fields.forEach(([field, value]) => {
       const label = document.createElement("dt");
       label.textContent = field.replaceAll("_", " ");
       const detail = document.createElement("dd");
-      detail.textContent = value === null ? "null" : String(value);
+      detail.textContent = field === "approval"
+        ? approvalLabel(incident)
+        : value === null || value === undefined
+        ? "—"
+        : field === "source" ? readable(value) : String(value);
       elements.detailFields.append(label, detail);
     });
+
+    if (incident.action_result && typeof incident.action_result === "object") {
+      const label = document.createElement("dt");
+      label.textContent = "action result";
+      const detail = document.createElement("dd");
+      detail.textContent = incident.action_result.message || incident.action_result.status || "—";
+      elements.detailFields.append(label, detail);
+    }
+
+    renderInvestigation(incident);
+    if (incident.detection_id && !window.MicroSOCAPI.USE_FAKE_DATA) {
+      window.MicroSOCAPI.getDetection(incident.detection_id)
+        .then((detection) => {
+          if (detection && elements.detailTitle.textContent === incident.code) renderInvestigation(incident, detection);
+        })
+        .catch((error) => {
+          console.warn("Detection explanation is unavailable:", error);
+          if (elements.detailTitle.textContent === incident.code) renderInvestigation(incident);
+        });
+    }
 
     if (typeof elements.detailDialog.showModal === "function") {
       elements.detailDialog.showModal();
     } else {
       elements.detailDialog.setAttribute("open", "");
     }
+  }
+
+  function renderInvestigation(incident, detection = null) {
+    const source = detection?.source || incident.source || "rule";
+    const label = detection?.ml_label ?? incident.ml_label;
+    const score = detection?.ml_score ?? incident.ml_score;
+    const reason = detection?.reason || incident.reason || incident.action_reason;
+
+    elements.investigationSummary.textContent = reason || "No classifier reason was returned for this detection.";
+    elements.investigationModel.textContent = label !== null && label !== undefined
+      ? source === "rule"
+        ? `LSTM shadow output: ${readable(label)} · predicted-class score ${score === null || score === undefined ? "unavailable" : Number(score).toFixed(4)}`
+        : `LSTM output: ${readable(label)} · anomaly score (1 − P(normal)) ${score === null || score === undefined ? "unavailable" : Number(score).toFixed(4)}`
+      : "LSTM output is unavailable for this incident.";
+    elements.investigationSourceNote.textContent = source === "ml"
+      ? "Detected by Varish's LSTM model."
+      : String(reason || "").startsWith("Backend fallback rule:")
+        ? "Detected by backend rules because the ML service was unavailable."
+        : "Detected by Varish's ML rule engine.";
+    elements.investigationSourceNote.className = `investigation-source-note source-note-${source}`;
   }
 
   function renderIncidents(incidents) {
@@ -300,22 +384,33 @@
     const attackType = elements.attackFilter.value;
     const severity = elements.severityFilter.value;
     const status = elements.statusFilter.value;
+    const source = elements.sourceFilter.value;
     const ipSearch = elements.ipFilter.value.trim().toLowerCase();
 
     const filtered = allIncidents
       .filter((incident) => attackType === "all" || incident.attack_type === attackType)
       .filter((incident) => severity === "all" || incident.severity === severity)
       .filter((incident) => status === "all" || incident.status === status)
+      .filter((incident) => source === "all" || (incident.source || "rule") === source)
       .filter((incident) => !ipSearch || String(incident.ip).toLowerCase().includes(ipSearch))
-      .sort((left, right) => new Date(right.created_at) - new Date(left.created_at));
+      .sort((left, right) => parseApiTime(right.created_at) - parseApiTime(left.created_at));
 
     elements.showingCount.textContent = `Showing ${filtered.length} of ${allIncidents.length}`;
     renderIncidents(filtered);
   }
 
   function renderApprovals(pending) {
+    currentPending = pending;
+    const pendingKey = JSON.stringify({
+      pending,
+      messages: Array.from(approvalMessages.entries()),
+      inFlight: Array.from(approvalsInFlight),
+    });
+    if (pendingKey === lastRenderedPending) return;
+    lastRenderedPending = pendingKey;
     elements.approvalList.replaceChildren();
-    if (pending.length === 0) {
+    const pendingCodes = new Set(pending.map((item) => item.code));
+    if (pending.length === 0 && approvalMessages.size === 0) {
       const empty = document.createElement("div");
       empty.className = "empty";
       empty.textContent = "Queue is clear.";
@@ -357,38 +452,176 @@
       approve.textContent = "Approve";
       const reject = document.createElement("button");
       reject.type = "button";
-      reject.disabled = true;
       reject.textContent = "Reject";
       buttons.append(approve, reject);
 
       card.append(top, ip, pa, pr, reason, buttons);
       elements.approvalList.appendChild(card);
     });
+
+    approvalMessages.forEach((message, code) => {
+      if (pendingCodes.has(code)) return;
+      const notice = document.createElement("article");
+      notice.className = "approval-card approval-result-card";
+      const title = document.createElement("strong");
+      title.textContent = code;
+      notice.append(title, makeApprovalMessage(message));
+      elements.approvalList.appendChild(notice);
+    });
+  }
+
+  function makeApprovalMessage(message) {
+    const status = document.createElement("p");
+    status.className = `approval-result approval-result-${message.type}`;
+    status.setAttribute("role", message.type === "error" ? "alert" : "status");
+    status.textContent = message.text;
+    return status;
+  }
+
+  function rememberApprovalMessage(code, text, type) {
+    approvalMessages.delete(code);
+    approvalMessages.set(code, { text, type });
+    while (approvalMessages.size > 8) approvalMessages.delete(approvalMessages.keys().next().value);
+    renderApprovals(currentPending);
+  }
+
+  async function refreshAfterAction() {
+    if (isLoading) {
+      reloadRequested = true;
+      return;
+    }
+    await loadDashboard();
+  }
+
+  async function decideApproval(item, decision) {
+    if (approvalsInFlight.has(item.code)) return;
+    approvalsInFlight.add(item.code);
+    rememberApprovalMessage(item.code, `${decision === "approved" ? "Approving" : "Rejecting"}…`, "pending");
+    try {
+      const result = await window.MicroSOCAPI.postApproval(item.code, decision);
+      const outcome = result && result.approval_status ? result.approval_status : decision;
+      const failed = result && result.status === "failed";
+      rememberApprovalMessage(
+        item.code,
+        failed ? `Approval ${outcome}, but the response action failed.` : `Approval ${outcome}.`,
+        failed ? "error" : "success",
+      );
+    } catch (error) {
+      rememberApprovalMessage(item.code, error.message || "Approval request failed.", "error");
+    } finally {
+      approvalsInFlight.delete(item.code);
+      renderApprovals(currentPending);
+      await refreshAfterAction();
+    }
+  }
+
+  async function sendTestLog(event) {
+    event.preventDefault();
+    const form = elements.testLogForm;
+    const button = form.querySelector('button[type="submit"]');
+    const values = new FormData(form);
+    const log = {
+      time: new Date().toISOString(),
+      ip: String(values.get("ip")).trim(),
+      method: "GET",
+      url: String(values.get("url")).trim(),
+      status: Number(values.get("status")),
+      payload: String(values.get("payload") || "").trim(),
+      label: "unknown",
+    };
+
+    button.disabled = true;
+    elements.testLogMessage.hidden = false;
+    elements.testLogMessage.className = "test-log-message test-log-pending";
+    elements.testLogMessage.textContent = "Sending log…";
+    try {
+      const result = await window.MicroSOCAPI.postLog(log);
+      const eventId = result && Array.isArray(result.ids) ? result.ids[0] : null;
+      elements.testLogMessage.className = "test-log-message test-log-success";
+      elements.testLogMessage.textContent = eventId
+        ? `Log accepted as event ${eventId}. A row appears here if it triggers a detection.`
+        : "Log accepted. Refreshing incidents…";
+      if (eventId) {
+        // Render the accepted log immediately; classification completes later.
+        await loadDashboard();
+      } else {
+        await refreshAfterAction();
+      }
+    } catch (error) {
+      elements.testLogMessage.className = "test-log-message test-log-error";
+      elements.testLogMessage.textContent = error.message || "Could not send test log.";
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function loadDashboard() {
-    if (isLoading) return;
+    if (isLoading) {
+      reloadRequested = true;
+      return;
+    }
     isLoading = true;
-    elements.dataMode.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "FAKE DATA" : "LIVE API";
+    elements.dataMode.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "OFFLINE DEMO" : "LIVE API";
     try {
       const [incidents, stats, pending] = await Promise.all([
         window.MicroSOCAPI.getIncidents(),
         window.MicroSOCAPI.getStats(),
         window.MicroSOCAPI.getPending(),
       ]);
+      if (!Array.isArray(incidents) || !Array.isArray(pending)) {
+        throw new Error("Backend returned an unexpected incident or approval list.");
+      }
+      let mlStatus = null;
+      try {
+        mlStatus = await window.MicroSOCAPI.getMlStatus();
+      } catch (error) {
+        // Keep incident data visible if an older backend lacks /ml/status.
+        console.warn("ML status is unavailable:", error);
+      }
       allIncidents = incidents;
       renderCounters(incidents, stats);
-      renderCharts(stats);
+      const statsKey = JSON.stringify(stats);
+      if (statsKey !== lastRenderedStats) {
+        renderCharts(stats);
+        lastRenderedStats = statsKey;
+      }
       applyFilters();
       renderApprovals(pending);
       elements.approvalsTotal.textContent = pending.length;
-      elements.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString()}`;
+      const istTime = new Intl.DateTimeFormat(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        timeZone: "Asia/Kolkata",
+      }).format(new Date());
+      elements.lastUpdated.textContent = `Updated ${istTime} IST`;
       elements.pageError.hidden = true;
+      elements.connectionStatus.className = window.MicroSOCAPI.USE_FAKE_DATA
+        ? "connection-indicator connection-demo"
+        : "connection-indicator connection-live";
+      elements.connectionStatus.lastElementChild.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "Offline demo" : "Live";
+      const mlOnline = Boolean(mlStatus && mlStatus.enabled && mlStatus.reachable);
+      elements.mlStatusChip.className = `ml-status-chip ${mlOnline ? "ml-online" : "ml-offline"}`;
+      elements.mlStatusChip.textContent = mlOnline ? "ML online" : "ML offline (rules only)";
+      if (!window.MicroSOCAPI.USE_FAKE_DATA && mlStatus && mlStatus.enabled && !mlStatus.reachable) {
+        elements.dataMode.textContent = "LIVE API · ML OFFLINE";
+      } else if (!window.MicroSOCAPI.USE_FAKE_DATA && !mlStatus) {
+        elements.dataMode.textContent = "LIVE API · ML STATUS UNAVAILABLE";
+      }
     } catch (error) {
+      elements.connectionStatus.className = "connection-indicator connection-offline";
+      elements.connectionStatus.lastElementChild.textContent = "Backend offline";
+      elements.mlStatusChip.className = "ml-status-chip ml-offline";
+      elements.mlStatusChip.textContent = "ML offline (rules only)";
+      elements.dataMode.textContent = "BACKEND OFFLINE";
       elements.pageError.hidden = false;
       elements.pageError.textContent = error.message || "Dashboard data could not be loaded.";
     } finally {
       isLoading = false;
+      if (reloadRequested) {
+        reloadRequested = false;
+        window.setTimeout(loadDashboard, 0);
+      }
     }
   }
 
@@ -398,11 +631,13 @@
       refreshTimer = null;
     }
     if (elements.autoRefresh.checked) {
+      // Start a fixed cadence independent of request completion time. If one
+      // poll is still running, loadDashboard queues one follow-up refresh.
       refreshTimer = window.setInterval(loadDashboard, 5000);
     }
   }
 
-  [elements.attackFilter, elements.severityFilter, elements.statusFilter].forEach((filter) => {
+  [elements.attackFilter, elements.severityFilter, elements.statusFilter, elements.sourceFilter].forEach((filter) => {
     filter.addEventListener("change", applyFilters);
   });
   elements.ipFilter.addEventListener("input", applyFilters);
@@ -410,6 +645,7 @@
     elements.attackFilter.value = "all";
     elements.severityFilter.value = "all";
     elements.statusFilter.value = "all";
+    elements.sourceFilter.value = "all";
     elements.ipFilter.value = "";
     applyFilters();
   });
@@ -430,6 +666,7 @@
     }
   });
   elements.autoRefresh.addEventListener("change", updateRefreshTimer);
+  elements.testLogForm.addEventListener("submit", sendTestLog);
 
   loadDashboard();
   updateRefreshTimer();

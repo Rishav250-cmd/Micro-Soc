@@ -1,7 +1,13 @@
 from collections import defaultdict,deque
+import re
 from urllib.parse import unquote
 
 sqli_patterns = ["union select", "or 1=1", "or '1'='1'", "drop table","sleep(", "benchmark(", "'--", ";--"]
+sqli_tautology = re.compile(
+    r"\bor\s+(?P<quote>['\"])(?P<value>[^'\"]+)(?P=quote)"
+    r"\s*=\s*(?P=quote)(?P=value)(?P=quote)?",
+    re.IGNORECASE,
+)
 xss_patterns = ["<script", "onerror=", "onload=", "javascript:","alert(", "<svg", "<iframe", "document.cookie"]
 login_words = ["login", "auth", "signin"]
 
@@ -19,7 +25,9 @@ class RuleEngine:
 
         for pat in sqli_patterns:
             if pat in text:
-                return "sqli",0.96,f"matched sqli pattern: {pat}"
+                return "sql_injection",0.96,f"matched sql_injection pattern: {pat}"
+        if sqli_tautology.search(text):
+            return "sql_injection",0.96,"matched SQL tautology pattern"
 
 
         for pat in xss_patterns:

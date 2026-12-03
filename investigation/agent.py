@@ -51,6 +51,7 @@ RECOMMENDED_FOCUS = {
 }
 
 RISK_ORDER: list[Severity] = ["low", "medium", "high", "critical"]
+_gemini_quota_exhausted = False
 
 
 def investigate(
@@ -58,12 +59,13 @@ def investigate(
     related_logs: list[dict[str, Any]] | None = None,
 ) -> InvestigationOut:
     """Use Gemini when enabled, validating its claims against computed evidence."""
+    global _gemini_quota_exhausted
     if not isinstance(detection, DetectionIn):
         detection = DetectionIn.model_validate(detection)
 
     logs = related_logs or []
     api_key = os.getenv("GOOGLE_API_KEY", "").strip()
-    if not _use_llm(api_key) or not api_key:
+    if not _use_llm(api_key) or not api_key or _gemini_quota_exhausted:
         return _investigate_rules(detection, logs)
 
     evidence = build_evidence(detection, logs)
@@ -80,8 +82,11 @@ def investigate(
     for attempt in range(2):
         try:
             reply = call_llm(SYSTEM_PROMPT, user_prompt)
-        except Exception:
+        except Exception as exc:
             # Network, SDK, and API errors use the established deterministic summary.
+            message = str(exc).upper()
+            if "RESOURCE_EXHAUSTED" in message or ("429" in message and "QUOTA" in message):
+                _gemini_quota_exhausted = True
             return _investigate_rules(detection, logs)
 
         try:

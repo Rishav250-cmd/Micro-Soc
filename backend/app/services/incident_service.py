@@ -68,6 +68,7 @@ def list_incidents(
     status: str | None = None,
     attack_type: str | None = None,
     ip: str | None = None,
+    source: str | None = None,
     limit: int = 100,
 ) -> list[Incident]:
     """Return newest incidents, optionally filtered by their fields."""
@@ -78,6 +79,8 @@ def list_incidents(
         query = query.filter(Incident.attack_type == attack_type)
     if ip is not None:
         query = query.filter(Incident.ip == ip)
+    if source is not None:
+        query = query.join(Detection, Incident.detection_id == Detection.id).filter(Detection.source == source)
     return query.order_by(Incident.id.desc()).limit(limit).all()
 
 

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, text
 from sqlalchemy.orm import relationship
 
 from app.database.db import Base
@@ -40,6 +40,9 @@ class Detection(Base):
     severity = Column(String, nullable=False)
     score = Column(Float, nullable=False)
     reason = Column(Text, nullable=False)
+    ml_score = Column(Float, nullable=True)
+    ml_label = Column(String, nullable=True)
+    source = Column(String, nullable=False, default="rule", server_default=text("'rule'"))
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     event = relationship("LogEvent", back_populates="detections")
@@ -74,6 +77,21 @@ class Incident(Base):
 
     event = relationship("LogEvent", back_populates="incident")
     detection = relationship("Detection")
+
+    @property
+    def source(self) -> str:
+        value = self.detection.source if self.detection is not None else None
+        if value in {"ml", "lstm"}:
+            return "ml"
+        return "rule"
+
+    @property
+    def ml_score(self) -> float | None:
+        return self.detection.ml_score if self.detection is not None else None
+
+    @property
+    def ml_label(self) -> str | None:
+        return self.detection.ml_label if self.detection is not None else None
 
 
 class BlockedIP(Base):

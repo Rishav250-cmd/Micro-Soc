@@ -6,14 +6,19 @@ from langchain_core.messages import SystemMessage, HumanMessage
 
 from response_agent import config
 from response_agent.config import (
+    GOOGLE_API_KEY,
     LLM_MODEL,
     LLM_TEMPERATURE,
+    LLM_REQUEST_TIMEOUT_SECONDS,
     HIGH_IMPACT_ACTIONS,
     USE_MOCK_INVESTIGATION,
 )
 from response_agent.schemas import Recommendation
 from response_agent.state import AgentState
 from response_agent.prompts import SYSTEM_PROMPT, USER_PROMPT_TEMPLATE
+from response_agent.llm_status import note_llm_failure, quota_is_exhausted
+
+logger = logging.getLogger(__name__)
 
 INVESTIGATION_API_URL = getattr(
     config,
@@ -58,14 +63,52 @@ def _get_llm():
     llm = ChatGoogleGenerativeAI(
         model=LLM_MODEL,
         temperature=LLM_TEMPERATURE,
+        request_timeout=LLM_REQUEST_TIMEOUT_SECONDS,
+        retries=0,
     )
     return llm.with_structured_output(Recommendation)
+
+
+def _fallback_recommendation(detection) -> Recommendation:
+    """Choose a predictable action when Gemini is rate-limited or unavailable."""
+    attack_type = detection.attack_type.strip().lower().replace(" ", "_")
+    if detection.severity == "low" or detection.score < 0.5:
+        action = "alert"
+    elif attack_type in {"brute_force", "traffic_spike"} or detection.severity == "medium":
+        action = "rate_limit"
+    else:
+        action = "block_ip"
+
+    approval_required = action == "block_ip" or (
+        action == "rate_limit" and detection.severity in {"high", "critical"}
+    )
+    if not GOOGLE_API_KEY.strip():
+        availability_note = "GOOGLE_API_KEY is missing from the project .env"
+    elif quota_is_exhausted():
+        availability_note = "Gemini's request quota is exhausted"
+    else:
+        availability_note = "Gemini could not complete the planning request"
+    return Recommendation(
+        incident_id=f"inc_{detection.event_id}",
+        action=action,
+        reason=(
+            f"Local response policy recommends {action} for {detection.severity} "
+            f"{detection.attack_type} (score {detection.score:.4f}); "
+            f"{availability_note}; this recommendation uses the detection evidence."
+        ),
+        needs_approval=approval_required,
+    )
 
 
 def decision_node(state: AgentState) -> dict:
     detection = state["detection"]
     investigation_notes = state.get("investigation_notes") or "No additional analysis."
-    structured_llm = _get_llm()
+    if not GOOGLE_API_KEY.strip() or quota_is_exhausted():
+        recommendation = _fallback_recommendation(detection)
+        return {
+            "recommendation": recommendation,
+            "approval_status": "pending" if recommendation.needs_approval else "not_required",
+        }
 
     user_message = USER_PROMPT_TEMPLATE.format(
         event_id=detection.event_id,
@@ -87,10 +130,18 @@ def decision_node(state: AgentState) -> dict:
             f"- Impact Summary: {risk.impact_summary}"
         )
 
-    recommendation: Recommendation = structured_llm.invoke([
-        SystemMessage(content=SYSTEM_PROMPT),
-        HumanMessage(content=user_message),
-    ])
+    try:
+        recommendation: Recommendation = _get_llm().invoke([
+            SystemMessage(content=SYSTEM_PROMPT),
+            HumanMessage(content=user_message),
+        ])
+    except Exception as exc:
+        note_llm_failure(exc)
+        logger.warning(
+            "Response planner unavailable; using the local response policy (%s)",
+            type(exc).__name__,
+        )
+        recommendation = _fallback_recommendation(detection)
 
     if recommendation.action in HIGH_IMPACT_ACTIONS:
         recommendation.needs_approval = True

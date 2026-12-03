@@ -54,6 +54,9 @@
       attack_type: attackType,
       severity,
       score: Number((0.61 + ((index * 17) % 38) / 100).toFixed(2)),
+      source: "rule",
+      ml_score: null,
+      ml_label: null,
       action,
       action_reason: getActionReason(attackType, action),
       approval,
@@ -77,6 +80,8 @@
     by_status: countBy("status"),
     by_attack_type: countBy("attack_type"),
     by_severity: countBy("severity"),
+    by_source: countBy("source"),
+    avg_ml_score: null,
   };
 
   const pending = incidents

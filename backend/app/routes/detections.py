@@ -1,6 +1,7 @@
 """Routes for attack detections."""
 
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -20,6 +21,7 @@ def read_detections(
     severity: str | None = None,
     ip: str | None = None,
     incident_id: str | None = None,
+    source: Literal["rule", "ml"] | None = None,
     limit: int = Query(default=100, ge=1),
     db: Session = Depends(get_db),
 ) -> list[DetectionOut]:
@@ -31,6 +33,8 @@ def read_detections(
         query = query.filter(Detection.severity == severity)
     if ip is not None:
         query = query.filter(Detection.ip == ip)
+    if source is not None:
+        query = query.filter(Detection.source == source)
     if incident_id is not None:
         query = query.join(Incident, Incident.event_id == Detection.event_id).filter(Incident.code == incident_id)
     return query.order_by(Detection.id.desc()).limit(limit).all()
@@ -43,11 +47,11 @@ def seed_detections(
 ) -> dict[str, list[int]]:
     """Insert five sample detections for early dashboard development."""
     samples = [
-        ("sql_injection", "high", 0.91, "The pattern ' OR 1=1 was found in the URL or payload."),
+        ("sqli", "high", 0.91, "The pattern ' OR 1=1 was found in the URL or payload."),
         ("xss", "high", 0.95, "The pattern '<script>' was found in the URL or payload."),
         ("brute_force", "high", 0.90, "Repeated failed login requests were observed."),
         ("traffic_spike", "high", 0.90, "A high request count was observed from one IP."),
-        ("sql_injection", "critical", 0.99, "The pattern 'DROP TABLE' was found in the URL or payload."),
+        ("sqli", "critical", 0.99, "The pattern 'DROP TABLE' was found in the URL or payload."),
     ]
     detection_ids = []
     agent_runs_scheduled = 0
