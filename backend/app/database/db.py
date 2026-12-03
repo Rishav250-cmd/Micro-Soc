@@ -50,7 +50,7 @@ def ensure_incident_agent_columns() -> None:
 
 
 def ensure_failed_agent_review_queue() -> None:
-    """Queue failed high-risk agent runs for analyst review without acting."""
+    """Queue unfinished high-risk incidents for review without executing actions."""
     tables = set(inspect(engine).get_table_names())
     if not {"incidents", "blocked_ips", "action_logs"}.issubset(tables):
         return
@@ -74,6 +74,36 @@ def ensure_failed_agent_review_queue() -> None:
             "AND NOT EXISTS (SELECT 1 FROM blocked_ips blocked "
             "WHERE blocked.incident_id = incidents.code AND blocked.active = 1)"
         )
+
+        # Agent runs are intentionally capped. Also queue high-risk incidents
+        # left open by that cap, and open runs orphaned by a backend restart.
+        review_rows = connection.execute(
+            text(
+                "SELECT code, ip FROM incidents "
+                "WHERE status = 'open' AND approval = 'not_required' AND action IS NULL "
+                "AND action_result IS NULL AND severity IN ('high', 'critical') AND score >= 0.8"
+            )
+        ).all()
+        for code, address in review_rows:
+            try:
+                ipaddress.ip_address(address)
+            except ValueError:
+                continue
+            connection.execute(
+                text(
+                    "UPDATE incidents SET action = 'block_ip', approval = 'pending', "
+                    "status = 'pending_approval', "
+                    "action_reason = 'The response-agent run limit was reached or its run was interrupted. "
+                    "Review the proposed IP block.', "
+                    "action_result = :result WHERE code = :code AND status = 'open' "
+                    "AND approval = 'not_required' AND action_result IS NULL"
+                ),
+                {
+                    "code": code,
+                    "result": '{"status":"awaiting_approval","source":"backend_fallback",'
+                    '"requested_action":"block_ip","message":"Analyst review is required before this action."}',
+                },
+            )
 
         pending_rows = connection.execute(
             text(

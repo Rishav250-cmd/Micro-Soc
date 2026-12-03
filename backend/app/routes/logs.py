@@ -1,6 +1,7 @@
 """Routes for network logs."""
 
 import logging
+import ipaddress
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
@@ -30,6 +31,39 @@ def _run_agent_for_event(event_id: int) -> None:
             return
         detection_id = incident.detection_id
     run_agent_for_detection(detection_id)
+
+
+def _queue_review_fallback(db, incident: Incident) -> None:
+    """Require analyst approval when a high-risk incident won't get an agent run."""
+    if (
+        incident.status != "open"
+        or incident.agent_started
+        or incident.action_result is not None
+        or incident.severity not in {"high", "critical"}
+        or incident.score < 0.8
+    ):
+        return
+    try:
+        ipaddress.ip_address(incident.ip)
+    except ValueError:
+        logger.warning("Cannot queue a response for %s: invalid IP %r", incident.code, incident.ip)
+        return
+
+    reason = (
+        "The response-agent run limit was reached or automatic agent execution is disabled. "
+        "Review the proposed IP block."
+    )
+    incident.action = "block_ip"
+    incident.approval = "pending"
+    incident.status = "pending_approval"
+    incident.action_reason = reason
+    incident.action_result = {
+        "status": "awaiting_approval",
+        "source": "backend_fallback",
+        "requested_action": "block_ip",
+        "message": "Analyst review is required before this action.",
+    }
+    db.commit()
 
 
 def _process_ml_log(event_id: int, agent_budget: dict[str, int] | None = None) -> None:
@@ -98,6 +132,8 @@ def _process_ml_log(event_id: int, agent_budget: dict[str, int] | None = None) -
             )
             if run_agent:
                 agent_budget["used"] += 1
+            elif incident is not None:
+                _queue_review_fallback(db, incident)
     except Exception as exc:
         # Log intake has already completed, so ML errors stay isolated.
         logger.warning("Background ML processing failed for log %s: %s", event_id, exc)

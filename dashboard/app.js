@@ -84,6 +84,7 @@
   let lastRenderedRows = null;
   let lastRenderedStats = null;
   let currentPending = [];
+  let lastRenderedPending = null;
   const approvalMessages = new Map();
   const approvalsInFlight = new Set();
 
@@ -500,8 +501,15 @@
   }
 
   function renderApprovals(pending) {
-    elements.approvalList.replaceChildren();
     currentPending = pending;
+    const pendingKey = JSON.stringify({
+      pending,
+      messages: Array.from(approvalMessages.entries()),
+      inFlight: Array.from(approvalsInFlight),
+    });
+    if (pendingKey === lastRenderedPending) return;
+    lastRenderedPending = pendingKey;
+    elements.approvalList.replaceChildren();
     const pendingCodes = new Set(pending.map((item) => item.code));
     if (pending.length === 0 && approvalMessages.size === 0) {
       const empty = document.createElement("div");
