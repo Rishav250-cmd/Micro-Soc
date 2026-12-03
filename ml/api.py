@@ -131,9 +131,10 @@ def predict_batch(req: BatchRequest, use_rules: bool = True):
 
 @app.post("/predict_stateless")
 def predict_stateless(req: BatchRequest):
-    if not req.logs:
-        raise HTTPException(status_code=400, detail="logs list cannot be empty")
-    return detector.predict_stateless([log.model_dump() for log in req.logs])
+    try:
+        return detector.predict_stateless([log.model_dump() for log in req.logs])
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/feedback")

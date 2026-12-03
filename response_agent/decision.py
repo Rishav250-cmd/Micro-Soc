@@ -1,10 +1,10 @@
-import sys
-import logging
-from pathlib import Path
+import os
+import httpx
 
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import SystemMessage, HumanMessage
 
+from response_agent import config
 from response_agent.config import (
     GOOGLE_API_KEY,
     LLM_MODEL,
@@ -20,26 +20,15 @@ from response_agent.llm_status import note_llm_failure, quota_is_exhausted
 
 logger = logging.getLogger(__name__)
 
-# Ensure repo root is importable so `from investigation.api import get_investigation` works
-REPO_ROOT = str(Path(__file__).resolve().parents[1])
-if REPO_ROOT not in sys.path:
-    sys.path.insert(0, REPO_ROOT)
-
-# Map Rishav's backend / test attack_type values -> Trisha's Investigation Literal values
-INVESTIGATION_ATTACK_MAP = {
-    "sqli": "sqli",
-    "sql_injection": "sqli",
-    "sql injection": "sqli",
-    "xss": "xss",
-    "brute_force": "brute_force",
-    "brute force": "brute_force",
-    "traffic_spike": "traffic_spike",
-    "traffic spike": "traffic_spike",
-}
+INVESTIGATION_API_URL = getattr(
+    config,
+    "INVESTIGATION_API_URL",
+    os.getenv("INVESTIGATION_API_URL", "http://localhost:8002/investigate"),
+)
 
 
 def investigate_node(state: AgentState) -> dict:
-    """Fetch deeper threat explanation from Trisha's Investigation Agent."""
+    """Fetch deeper threat explanation from Trisha's Investigation URL."""
     detection = state["detection"]
 
     if USE_MOCK_INVESTIGATION:
@@ -49,22 +38,12 @@ def investigate_node(state: AgentState) -> dict:
         )
         return {"investigation_notes": notes}
 
-    normalized_attack = INVESTIGATION_ATTACK_MAP.get(detection.attack_type.strip().lower())
-    if not normalized_attack:
-        return {
-            "investigation_notes": (
-                f"Investigation skipped for unsupported attack_type '{detection.attack_type}'. "
-                f"Using raw detection reason: {detection.reason}"
-            )
-        }
-
     try:
-        from investigation.api import get_investigation
+        with httpx.Client(timeout=15.0) as client:
+            response = client.post(INVESTIGATION_API_URL, json=detection.model_dump())
+            response.raise_for_status()
+            report = response.json()
 
-        payload = detection.model_dump()
-        payload["attack_type"] = normalized_attack
-
-        report = get_investigation(payload)
         evidence_text = "; ".join(report.get("evidence") or []) or "None"
         notes = (
             f"Risk Level: {report.get('risk_level')} | "

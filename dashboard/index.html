@@ -1,173 +1,185 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#e9e7e1">
     <title>MicroSOC Dashboard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261203h">
-    <script src="api.js?v=20261203h" defer></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.2/chart.umd.min.js" defer></script>
-    <script src="app.js?v=20261203i" defer></script>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Onest:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script src="fake_data.js" defer></script>
+    <script src="api.js" defer></script>
+    <script src="app.js" defer></script>
   </head>
   <body>
     <div class="wrap">
       <header class="nav">
         <a class="brand" href="#top" aria-label="MicroSOC Dashboard home">
-          <span class="brand-mark" aria-hidden="true">M</span>
-          <span class="brand-copy"><strong>MicroSOC</strong><span>Security operations</span></span>
+          <div class="lg" aria-hidden="true">M</div>
+          <div>
+            <b>MicroSOC</b>
+            <span>Security operations</span>
+          </div>
         </a>
-        <div class="header-tools">
-          <span class="pill connection-indicator" id="connection-status" aria-live="polite"><span class="connection-dot"></span><span>Checking</span></span>
-          <span class="ml-status-chip" id="ml-status-chip" aria-live="polite">ML status checking</span>
-          <span class="data-mode" id="data-mode">LIVE API</span>
-          <label class="pill refresh-control" for="auto-refresh-toggle">
-            <input id="auto-refresh-toggle" type="checkbox" checked>
-            <span class="switch" aria-hidden="true"></span>
-            <span>Auto-refresh <small>5 sec</small></span>
+        <div class="nr">
+          <span class="pill mon">Monitoring</span>
+          <span class="pill fk" id="data-mode">FAKE DATA</span>
+          <label class="pill sw" for="auto-refresh-toggle">
+            <input type="checkbox" id="auto-refresh-toggle" checked>
+            <i aria-hidden="true"></i>
+            Auto-refresh <span style="color:var(--mu);font-weight:400">5 sec</span>
           </label>
-          <span class="pill updated-label" id="last-updated">Loading data</span>
+          <span class="pill" id="last-updated">Loading data</span>
         </div>
       </header>
 
       <main id="top">
-        <section class="overview-layout" aria-label="MicroSOC overview">
-          <article class="hero">
-            <div class="hero-ring" aria-label="Share of incidents rated high or critical">
+        <section class="top" aria-label="Overview and incident counters">
+          <div class="hero">
+            <div class="ring" aria-label="High and critical threat percentage">
               <svg viewBox="0 0 120 120" aria-hidden="true">
-                <circle class="ring-track" cx="60" cy="60" r="50"></circle>
-                <circle class="ring-progress" id="threat-ring-fill" cx="60" cy="60" r="50" pathLength="100"></circle>
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#ffffff22" stroke-width="12"/>
+                <circle id="rg" cx="60" cy="60" r="50" fill="none" stroke="#ff5a36" stroke-width="12" stroke-linecap="round"/>
               </svg>
-              <div class="ring-value"><strong id="threat-ring-label">—%</strong><small>HIGH + CRITICAL</small></div>
+              <div>
+                <span id="tl">0%</span>
+                <small>THREAT</small>
+              </div>
             </div>
             <div>
-              <p class="eyebrow">OVERVIEW</p>
-              <h1>MicroSOC<br><em>Dashboard</em></h1>
+              <div class="eb">Overview</div>
+              <h1>MicroSOC<br><i>Dashboard</i></h1>
             </div>
-            <p class="hero-copy">Review detected activity, model signals, and incidents awaiting analyst approval.</p>
-          </article>
+            <p>Review detected activity and incidents awaiting analyst approval.</p>
+          </div>
 
-          <section class="stats" aria-label="Incident counters">
-            <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-blue">▦</span><span>Total incidents</span></div>
-              <strong id="total-count">—</strong><small>All recorded incidents</small>
+          <div class="stats" id="stats" aria-label="Incident counters">
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-low);--t:var(--t-low)">▦</span>Total incidents</div>
+              <div><strong id="total-count">—</strong><br><em>All recorded events</em></div>
             </article>
-            <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-amber">◷</span><span>Open</span></div>
-              <strong id="open-count">—</strong><small>No response action assigned</small>
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-med);--t:var(--t-med)">◷</span>Open</div>
+              <div><strong id="open-count">—</strong><br><em>Waiting for review</em></div>
             </article>
-            <article class="stat-card stat-card-accent">
-              <div class="stat-heading"><span class="stat-icon">⧗</span><span>Pending approval</span></div>
-              <strong id="pending-count">—</strong><small>Needs an analyst decision</small>
+            <article class="st on">
+              <div class="h"><span class="ic">⧗</span>Pending approval</div>
+              <div><strong id="pending-count">—</strong><br><em>Needs an analyst decision</em></div>
             </article>
-            <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-green">✓</span><span>Executed</span></div>
-              <strong id="executed-count">—</strong><small>Actions completed</small>
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-low);--t:var(--t-low)">✓</span>Executed</div>
+              <div><strong id="executed-count">—</strong><br><em>Actions completed</em></div>
             </article>
-            <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-red">×</span><span>Failed workflows</span></div>
-              <strong id="failed-count">—</strong><small>Response-agent or action errors</small>
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-crit);--t:var(--t-crit)">✕</span>Failed</div>
+              <div><strong id="failed-count">—</strong><br><em>Actions with errors</em></div>
             </article>
-            <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-critical">!</span><span>High + critical</span></div>
-              <strong id="high-critical-count">—</strong><small>Elevated severity</small>
+            <article class="st">
+              <div class="h"><span class="ic" style="--c:var(--c-high);--t:var(--t-high)">!</span>High + critical</div>
+              <div><strong id="high-critical-count">—</strong><br><em>Elevated severity</em></div>
             </article>
-            <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-blue">⌕</span><span>Rule detections</span></div>
-              <strong id="rule-count">—</strong><small>Varish rules; backend fallback if ML is offline</small>
-            </article>
-            <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-ml">◉</span><span>LSTM detections</span></div>
-              <strong id="ml-count">—</strong><small>Model result when no rule matched</small>
-            </article>
-            <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-score">∿</span><span>Average LSTM anomaly</span></div>
-              <strong id="average-ml-score" title="Mean LSTM anomaly score across LSTM-sourced detections only. This is 1 − P(normal), not calibrated certainty.">—</strong><small>Mean 1 − P(normal) on LSTM detections</small>
-            </article>
-          </section>
+          </div>
         </section>
 
-        <section class="chart-grid" aria-label="Incident summaries">
-          <article class="panel chart-panel" aria-labelledby="attack-chart-title">
-            <p class="eyebrow">DISTRIBUTION</p>
+        <section class="r2" aria-label="Incident summaries">
+          <article class="cd" aria-labelledby="attack-chart-title">
+            <div class="eb">Distribution</div>
             <h2 id="attack-chart-title">Incidents by attack type</h2>
-            <div class="chart-area"><canvas id="attack-chart" aria-label="Bar chart of incidents by attack type" role="img"></canvas><p class="chart-fallback" id="attack-chart-fallback" aria-live="polite" hidden></p></div>
+            <div class="dm" id="dm"></div>
           </article>
-          <article class="panel chart-panel" aria-labelledby="severity-chart-title">
-            <p class="eyebrow">SEVERITY MIX</p>
+
+          <article class="cd" aria-labelledby="severity-chart-title">
+            <div class="eb">Severity mix</div>
             <h2 id="severity-chart-title">Incidents by severity</h2>
-            <div class="chart-area chart-area-doughnut"><canvas id="severity-chart" aria-label="Doughnut chart of incidents by severity" role="img"></canvas><p class="chart-fallback" id="severity-chart-fallback" aria-live="polite" hidden></p></div>
-          </article>
-          <article class="panel chart-panel" aria-labelledby="source-chart-title">
-            <p class="eyebrow">DETECTION SOURCE</p>
-            <h2 id="source-chart-title">Detections by source</h2>
-            <div class="chart-area chart-area-doughnut"><canvas id="source-chart" aria-label="Doughnut chart of detections by source" role="img"></canvas><p class="chart-fallback" id="source-chart-fallback" aria-live="polite" hidden></p></div>
+            <div class="sg" id="sg"></div>
+            <div class="sl" id="sl"></div>
           </article>
         </section>
 
-        <section class="lower-grid">
-          <section class="panel incidents-panel" aria-labelledby="events-title">
-            <div class="section-heading">
-              <div><p class="eyebrow">ACTIVITY</p><h2 id="events-title">Recent incidents</h2></div>
-              <span class="count-pill" id="events-total">0 incidents</span>
+        <section class="lay">
+          <section class="cd" aria-labelledby="events-title">
+            <div class="sh">
+              <div>
+                <div class="eb">Activity</div>
+                <h2 id="events-title" style="margin-bottom:16px">Recent incidents</h2>
+              </div>
+              <span class="cnt" id="events-total">0 events</span>
             </div>
 
-            <form class="test-log-form" id="test-log-form">
-              <div class="form-heading"><div><p class="eyebrow">QUICK TEST</p><h3>Send test log</h3></div><span class="form-note">Creates a local event</span></div>
-              <div class="test-log-fields">
-                <label class="field"><span>IP</span><input id="test-log-ip" name="ip" type="text" value="192.0.2.250" required></label>
-                <label class="field field-url"><span>URL</span><input id="test-log-url" name="url" type="text" value="/login?user=' OR 1=1--" required></label>
-                <label class="field"><span>Payload</span><input id="test-log-payload" name="payload" type="text" placeholder="Optional request payload"></label>
-                <label class="field field-status"><span>Status</span><input id="test-log-status" name="status" type="number" min="100" max="599" value="200" required></label>
-                <button class="button button-primary send-test-log" type="submit">Send log</button>
-              </div>
-              <p class="test-log-message" id="test-log-message" role="status" aria-live="polite" hidden></p>
-            </form>
-
-            <div class="table-controls">
-              <div class="filters" aria-label="Filter incidents">
-                <label class="field"><span>Attack type</span><select id="filter-attack" aria-label="Filter by attack type"><option value="all">All attack types</option><option value="sqli">SQL injection</option><option value="xss">XSS</option><option value="brute_force">Brute force</option><option value="traffic_spike">Traffic spike</option></select></label>
-                <label class="field"><span>Severity</span><select id="filter-severity" aria-label="Filter by severity"><option value="all">All severities</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select></label>
-                <label class="field"><span>Status</span><select id="filter-status" aria-label="Filter by status"><option value="all">All statuses</option><option value="open">Open</option><option value="pending_approval">Pending approval</option><option value="executed">Executed</option><option value="failed">Failed</option><option value="closed">Closed</option></select></label>
-                <label class="field"><span>Source</span><select id="filter-source" aria-label="Filter by detection source"><option value="all">All sources</option><option value="rule">Rules</option><option value="ml">LSTM</option></select></label>
-                <label class="field field-search"><span>IP search</span><input id="filter-ip" type="search" placeholder="Search IP address" autocomplete="off"></label>
-                <button class="button button-quiet" id="clear-filters" type="button">Clear filters</button>
-              </div>
-              <p class="showing-count" id="showing-count" aria-live="polite">Showing 0 of 0</p>
+            <div class="fl" aria-label="Filter incidents">
+              <label>
+                Attack type
+                <select id="filter-attack" aria-label="Filter by attack type">
+                  <option value="all">All attack types</option>
+                  <option value="sqli">SQLi</option>
+                  <option value="xss">XSS</option>
+                  <option value="brute_force">Brute force</option>
+                  <option value="traffic_spike">Traffic spike</option>
+                </select>
+              </label>
+              <label>
+                Severity
+                <select id="filter-severity" aria-label="Filter by severity">
+                  <option value="all">All severities</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </label>
+              <label>
+                Status
+                <select id="filter-status" aria-label="Filter by status">
+                  <option value="all">All statuses</option>
+                  <option value="open">Open</option>
+                  <option value="pending_approval">Pending approval</option>
+                  <option value="executed">Executed</option>
+                  <option value="failed">Failed</option>
+                  <option value="closed">Closed</option>
+                </select>
+              </label>
+              <label>
+                IP search
+                <input id="filter-ip" type="search" placeholder="Search IP address" autocomplete="off">
+              </label>
+              <button id="clear-filters" type="button">Clear filters</button>
+              <span class="show" id="showing-count" aria-live="polite">Showing 0 of 0</span>
             </div>
 
-            <div class="table-wrap">
+            <div class="tw">
               <table>
                 <caption class="visually-hidden">Recent MicroSOC security incidents</caption>
                 <thead><tr><th scope="col">Time (IST)</th><th scope="col">Code</th><th scope="col">IP</th><th scope="col">Attack type</th><th scope="col">Severity</th><th scope="col" title="Rule confidence for rule detections; LSTM anomaly score for model detections.">Detection score</th><th scope="col">Action</th><th scope="col">Approval</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col" title="For LSTM detections this is 1 − P(normal); for rule-hit shadow checks it is the predicted-class probability.">LSTM score / shadow</th></tr></thead>
                 <tbody id="incidents-body"></tbody>
               </table>
-              <div class="table-message" id="table-message" hidden></div>
             </div>
           </section>
 
-          <aside class="panel approvals-panel" aria-labelledby="approvals-title">
-            <div class="section-heading">
-              <div><p class="eyebrow">ANALYST QUEUE</p><h2 id="approvals-title">Pending approvals</h2></div>
-              <span class="count-pill" id="approvals-total">0</span>
+          <aside class="cd" aria-labelledby="approvals-title">
+            <div class="sh">
+              <div>
+                <div class="eb">Analyst queue</div>
+                <h2 id="approvals-title" style="margin-bottom:8px">Pending approvals</h2>
+              </div>
+              <span class="cnt" id="approvals-total">0</span>
             </div>
-            <p class="panel-description">Review response actions waiting for a decision.</p>
-            <div class="approval-list" id="approval-list"></div>
+            <p style="margin:0 0 16px;color:var(--mu)">Review response actions waiting for a decision.</p>
+            <div id="approval-list"></div>
           </aside>
         </section>
-        <p class="error-message" id="page-error" role="alert" hidden></p>
+
+        <p class="err" id="page-error" role="alert" hidden></p>
 
         <dialog class="detail-dialog" id="incident-dialog" aria-labelledby="detail-title">
-          <div class="section-heading detail-heading">
-            <div><p class="eyebrow">INCIDENT DETAILS</p><h2 id="detail-title">Incident</h2></div>
+          <div class="detail-heading">
+            <div>
+              <div class="eb">Incident details</div>
+              <h2 id="detail-title">Incident</h2>
+            </div>
             <button class="dialog-close" id="detail-close" type="button" aria-label="Close incident details">×</button>
           </div>
           <dl class="detail-fields" id="detail-fields"></dl>
           <section class="investigation-placeholder" aria-labelledby="investigation-title">
-            <p class="eyebrow">EXPLANATION</p>
+            <div class="eb">Explanation</div>
             <h3 id="investigation-title">Investigation</h3>
             <p class="investigation-reason" id="investigation-summary">Open an incident to see its detection explanation.</p>
             <p class="investigation-model" id="investigation-model">Model output will appear here when available.</p>
@@ -175,8 +187,6 @@
           </section>
         </dialog>
       </main>
-
-      <footer class="footer"><span>MicroSOC <span aria-hidden="true">·</span> Investigation console</span><span>For analyst review</span></footer>
     </div>
   </body>
 </html>

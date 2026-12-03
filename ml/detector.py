@@ -209,6 +209,12 @@ class MicroSOCDetector:
 
     def predict_stateless(self,logs):
         t0=time.perf_counter()
+        if not logs:
+            raise ValueError("logs must not be empty")
+        ips={log["ip"] for log in logs}
+        if len(ips)>1:
+            raise ValueError(f"predict_stateless expects logs from a single IP,got {len(ips)}")
+        ordered=sorted(logs,key=lambda l:parse_timestamp(l["time"]))
         recent=logs[-self.steps:]
         temp_last_time={}
         win=[]
