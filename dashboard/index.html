@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261203f">
-    <script src="api.js?v=20261203f" defer></script>
+    <link rel="stylesheet" href="styles.css?v=20261203g">
+    <script src="api.js?v=20261203g" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.2/chart.umd.min.js" defer></script>
-    <script src="app.js?v=20261203f" defer></script>
+    <script src="app.js?v=20261203g" defer></script>
   </head>
   <body>
     <div class="wrap">
@@ -84,8 +84,8 @@
               <strong id="ml-count">—</strong><small>Model result when no rule matched</small>
             </article>
             <article class="stat-card">
-              <div class="stat-heading"><span class="stat-icon icon-score">∿</span><span>Average ML score</span></div>
-              <strong id="average-ml-score" title="Mean LSTM anomaly score (1 − P(normal)); a high value means the model assigned little probability to normal traffic, not a guarantee of certainty.">—</strong><small>Mean 1 − P(normal); high is anomalous, not certainty</small>
+              <div class="stat-heading"><span class="stat-icon icon-score">∿</span><span>Average LSTM anomaly</span></div>
+              <strong id="average-ml-score" title="Mean LSTM anomaly score across LSTM-sourced detections only. This is 1 − P(normal), not calibrated certainty.">—</strong><small>Mean 1 − P(normal) on LSTM detections</small>
             </article>
           </section>
         </section>
@@ -112,7 +112,7 @@
           <section class="panel incidents-panel" aria-labelledby="events-title">
             <div class="section-heading">
               <div><p class="eyebrow">ACTIVITY</p><h2 id="events-title">Recent incidents</h2></div>
-              <span class="count-pill" id="events-total">0 events</span>
+              <span class="count-pill" id="events-total">0 recent logs</span>
             </div>
 
             <form class="test-log-form" id="test-log-form">
@@ -126,6 +126,11 @@
               </div>
               <p class="test-log-message" id="test-log-message" role="status" aria-live="polite" hidden></p>
             </form>
+
+            <div class="incoming-activity" aria-label="Recent incoming log activity">
+              <div class="activity-heading"><h3>Incoming log activity</h3><span>Updates on the five-second refresh</span></div>
+              <div class="activity-list" id="activity-list" aria-live="polite"></div>
+            </div>
 
             <div class="table-controls">
               <div class="filters" aria-label="Filter incidents">
@@ -142,7 +147,7 @@
             <div class="table-wrap">
               <table>
                 <caption class="visually-hidden">Recent MicroSOC security incidents</caption>
-                <thead><tr><th scope="col">Time (IST)</th><th scope="col">Code</th><th scope="col">IP</th><th scope="col">Attack type</th><th scope="col">Severity</th><th scope="col">Score</th><th scope="col">Action</th><th scope="col">Approval</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col">LSTM anomaly score</th></tr></thead>
+                <thead><tr><th scope="col">Time (IST)</th><th scope="col">Code</th><th scope="col">IP</th><th scope="col">Attack type</th><th scope="col">Severity</th><th scope="col" title="Rule confidence for rule detections; LSTM anomaly score for model detections.">Detection score</th><th scope="col">Action</th><th scope="col">Approval</th><th scope="col">Status</th><th scope="col">Source</th><th scope="col" title="For LSTM detections this is 1 − P(normal); for rule-hit shadow checks it is the predicted-class probability.">LSTM score / shadow</th></tr></thead>
                 <tbody id="incidents-body"></tbody>
               </table>
               <div class="table-message" id="table-message" hidden></div>

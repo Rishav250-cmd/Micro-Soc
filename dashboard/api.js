@@ -33,6 +33,11 @@
     return getJson("/incidents");
   }
 
+  async function getLogs() {
+    if (USE_FAKE_DATA) return [];
+    return getJson("/logs?limit=10");
+  }
+
   async function getStats() {
     if (USE_FAKE_DATA) {
       await fakeDataReady;
@@ -108,6 +113,7 @@
     BASE_URL,
     USE_FAKE_DATA,
     getIncidents,
+    getLogs,
     getStats,
     getPending,
     getMlStatus,

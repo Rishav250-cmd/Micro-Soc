@@ -24,6 +24,11 @@ class LogEventOut(LogEventIn):
     id: int
     blocked: bool = False
     rate_limited: bool = False
+    classification_status: str = "pending"
+    classification_label: str | None = None
+    classification_score: float | None = None
+    classification_source: str | None = None
+    classification_reason: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

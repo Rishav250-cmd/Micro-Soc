@@ -16,7 +16,7 @@ class MockResponse:
         return self.payload
 
 
-def test_ml_success_uses_varish_rules_and_attack_probability(monkeypatch):
+def test_ml_success_uses_varish_anomaly_score(monkeypatch):
     calls = []
     monkeypatch.setattr(classifier, "ML_ENABLED", True)
     monkeypatch.setattr(classifier, "ML_MODE", "stateful")
@@ -38,7 +38,7 @@ def test_ml_success_uses_varish_rules_and_attack_probability(monkeypatch):
     assert result == {
         "available": True,
         "ml_label": "sqli",
-        "ml_score": 0.74,
+        "ml_score": 0.68,
         "reason": "SQL pattern",
         "source": "lstm",
     }
@@ -56,7 +56,7 @@ def test_normal_uses_one_minus_confidence(monkeypatch):
         lambda *args, **kwargs: MockResponse({
             "attack_type": "normal",
             "confidence": 0.92,
-            "score": 0.99,
+            "score": 0.08,
             "source": "lstm",
         }),
     )
@@ -148,6 +148,9 @@ def test_varish_rule_source_is_accepted(monkeypatch):
             "score": 0.96,
             "reason": "rule matched",
             "source": "rule",
+            "lstm_checked": True,
+            "lstm_score": 0.63,
+            "lstm_label": "xss",
         }),
     )
 
@@ -155,3 +158,4 @@ def test_varish_rule_source_is_accepted(monkeypatch):
     assert result["available"] is True
     assert result["source"] == "rule"
     assert result["ml_label"] == "xss"
+    assert result["ml_score"] == 0.63

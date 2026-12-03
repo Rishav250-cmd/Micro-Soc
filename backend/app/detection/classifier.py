@@ -69,35 +69,53 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
             label = "sqli"
 
         probabilities = result.get("probabilities") or {}
-        # Varish's `score` is the anomaly score (1 - P(normal)) for LSTM
-        # results. It is comparable across labels; `confidence` is only the
-        # probability of the winning class and can misleadingly look like a
-        # calibrated certainty. Keep fallbacks for older service responses.
+        if source == "rule":
+            # Keep Varish's rule as the detection while storing the optional
+            # LSTM shadow output separately for transparency.
+            shadow_score = result.get("lstm_score") if result.get("lstm_checked") is True else None
+            shadow_label = result.get("lstm_label") if shadow_score is not None else None
+            if shadow_label == "sql_injection":
+                shadow_label = "sqli"
+            if shadow_score is not None:
+                shadow_score = float(shadow_score)
+                if not 0.0 <= shadow_score <= 1.0:
+                    raise ValueError("LSTM shadow score must be between 0 and 1")
+                shadow_score = round(shadow_score, 4)
+            return {
+                "available": True,
+                "ml_label": shadow_label,
+                "ml_score": shadow_score,
+                "rule_label": label,
+                "rule_score": round(float(result.get("score", result.get("confidence", 0.0))), 4),
+                "severity": result.get("severity"),
+                "reason": _reason_text(result.get("reason")),
+                "source": source,
+            }
+
+        # `score` is the service's anomaly score (1 - P(normal)); it is not
+        # the winning-class probability or a calibrated confidence value.
         score = result.get("score")
         if score is None:
-            confidence = result.get("confidence")
-            if label == "normal":
-                normal_confidence = confidence
-                if normal_confidence is None:
-                    normal_confidence = probabilities.get("normal")
-                if normal_confidence is None:
-                    raise ValueError("ML response is missing normal confidence")
-                score = 1.0 - float(normal_confidence)
+            normal_probability = probabilities.get("normal")
+            if normal_probability is not None:
+                score = 1.0 - float(normal_probability)
+            elif label == "normal":
+                score = 1.0 - float(result.get("confidence", 1.0))
             else:
                 service_label = "sql_injection" if label == "sqli" else label
-                score = probabilities.get(label, probabilities.get(service_label, confidence))
-                if score is None:
-                    raise ValueError("ML response is missing attack probability")
+                score = probabilities.get(label, probabilities.get(service_label, result.get("confidence")))
+        if score is None:
+            raise ValueError("ML response is missing an anomaly score")
         score = float(score)
-
         if not 0.0 <= score <= 1.0:
             raise ValueError("ML score must be between 0 and 1")
         score = round(score, 4)
-
         return {
             "available": True,
             "ml_label": label,
             "ml_score": score,
+            "rule_label": None,
+            "rule_score": None,
             "reason": _reason_text(result.get("reason")),
             "source": source,
         }
@@ -115,14 +133,17 @@ def select_detection(rule_detections: list[dict], ml_result: dict) -> dict[str, 
 
     if ml_result.get("available"):
         source = ml_result.get("source")
-        if source == "rule" and ml_label not in (None, "normal"):
+        if source == "rule":
+            rule_label = ml_result.get("rule_label") or ml_label
+            if rule_label in (None, "normal"):
+                return None
             return {
-                "attack_type": ml_label,
+                "attack_type": rule_label,
                 "severity": ml_result.get("severity") or "high",
-                "score": float(ml_score or 0.0),
+                "score": float(ml_result.get("rule_score") or 0.0),
                 "reason": str(ml_result.get("reason") or "Varish ML rule matched."),
-                "ml_score": None,
-                "ml_label": None,
+                "ml_score": float(ml_score) if ml_score is not None else None,
+                "ml_label": ml_label,
                 "source": "rule",
             }
         if (

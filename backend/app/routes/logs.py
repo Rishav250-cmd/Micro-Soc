@@ -1,6 +1,7 @@
 """Routes for network logs."""
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from sqlalchemy.orm import Session
@@ -18,6 +19,7 @@ from app.services.incident_service import create_incident_from_detection
 router = APIRouter()
 ML_WINDOW_SIZE = 3
 logger = logging.getLogger(__name__)
+_agent_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="microsoc-agent")
 
 
 def _run_agent_for_event(event_id: int) -> None:
@@ -30,13 +32,27 @@ def _run_agent_for_event(event_id: int) -> None:
     run_agent_for_detection(detection_id)
 
 
+def _mark_classification_failed(event_id: int) -> None:
+    """Make background failures visible in the activity feed."""
+    with SessionLocal() as db:
+        log = db.query(LogEvent).filter(LogEvent.id == event_id).first()
+        if log is not None:
+            log.classification_status = "failed"
+            db.commit()
+
+
 def _process_ml_log(event_id: int, agent_budget: dict[str, int] | None = None) -> None:
     """Classify a saved log after the intake response has been sent."""
     run_agent = False
     try:
         with SessionLocal() as db:
             log = db.query(LogEvent).filter(LogEvent.id == event_id).first()
-            if log is None or log.blocked:
+            if log is None:
+                return
+            if log.blocked:
+                log.classification_status = "skipped"
+                log.classification_reason = "IP is blocked; classification was skipped."
+                db.commit()
                 return
 
             # get_ml_result applies the configured 2-second HTTP timeout.
@@ -83,6 +99,25 @@ def _process_ml_log(event_id: int, agent_budget: dict[str, int] | None = None) -
                         setattr(existing, field, data[field])
                 incident = create_incident_from_detection(db, existing)
 
+            # Store the model's primary output even when it classifies the log
+            # as normal and therefore creates no incident row.
+            log.classification_status = (
+                "complete" if ml_result.get("available") or data is not None else "unavailable"
+            )
+            log.classification_label = ml_result.get("rule_label") or ml_result.get("ml_label")
+            log.classification_score = (
+                ml_result.get("rule_score") if ml_result.get("source") == "rule"
+                else ml_result.get("ml_score")
+            )
+            log.classification_source = ml_result.get("source")
+            log.classification_reason = ml_result.get("reason")
+            if not ml_result.get("available") and data is not None:
+                log.classification_label = data.get("attack_type")
+                log.classification_score = data.get("score")
+                log.classification_source = data.get("source")
+                log.classification_reason = data.get("reason")
+            db.commit()
+
             run_agent = bool(
                 AUTO_RUN_AGENT
                 and incident is not None
@@ -97,10 +132,16 @@ def _process_ml_log(event_id: int, agent_budget: dict[str, int] | None = None) -
     except Exception as exc:
         # Log intake has already completed, so ML errors stay isolated.
         logger.warning("Background ML processing failed for log %s: %s", event_id, exc)
+        try:
+            _mark_classification_failed(event_id)
+        except Exception:
+            logger.exception("Could not save classification failure for log %s", event_id)
         return
 
     if run_agent:
-        _run_agent_for_event(event_id)
+        # The response agent can take minutes. Keep it off the serial log
+        # classification task path so the rest of a dataset is processed first.
+        _agent_executor.submit(_run_agent_for_event, event_id)
 
 
 @router.post("", response_model=dict[str, list[int]])
@@ -133,6 +174,9 @@ def create_logs(
             db.commit()
             db.refresh(saved_log)
         if blocked:
+            saved_log.classification_status = "skipped"
+            saved_log.classification_reason = "IP is blocked; classification was skipped."
+            db.commit()
             saved_logs.append(saved_log)
             continue
         # Background tasks share a request-level budget and spend it only when

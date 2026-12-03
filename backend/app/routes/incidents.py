@@ -119,6 +119,7 @@ def _average_ml_score(db: Session) -> float | None:
     value = (
         db.query(func.avg(Detection.ml_score))
         .join(Incident, Incident.detection_id == Detection.id)
+        .filter(Detection.source == "ml")
         .scalar()
     )
     return round(float(value), 4) if value is not None else None
