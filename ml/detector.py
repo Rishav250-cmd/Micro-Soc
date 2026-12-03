@@ -3,10 +3,13 @@ from collections import defaultdict,deque
 import numpy as np
 import tensorflow as tf
 import time
+import logging
 from threading import Lock
 
 from ml.features import extract_features,parse_timestamp
 from ml.rules import RuleEngine
+
+logger = logging.getLogger(__name__)
 
 SEVERITY={
     'normal':'none',
@@ -115,18 +118,22 @@ class MicroSOCDetector:
             "rule_lstm_shadow_scoring":shadow_metrics,
         }
 
-    def record_rule_shadow_score(self,window):
-        """Record an LSTM anomaly score for a rule hit without changing its result."""
+    def score_rule_shadow_window(self,window):
+        """Return and record LSTM-only details for a rule hit."""
         probs=self.model(window,training=False).numpy()[0]
-        normal_index=next(
-            index for index,label in enumerate(self.classes)
-            if _api_label(label)=="normal"
+        index=int(np.argmax(probs))
+        label=_model_label(self.classes[index])
+        score=(
+            1.0-float(probs[index])
+            if label=="normal"
+            else float(probs[index])
         )
-        score=round(1.0-float(probs[normal_index]),4)
+        score=round(score,4)
         with self.rule_shadow_lock:
             self.rule_shadow_count+=1
             self.rule_shadow_score_sum+=score
             self.rule_shadow_last_score=score
+        return {"lstm_checked":True,"lstm_score":score,"lstm_label":label}
 
     def predict(self,log,use_rules=True,rule_shadow_callback=None):
         t0=time.perf_counter()
@@ -139,15 +146,19 @@ class MicroSOCDetector:
         if use_rules:
             rule_type,rule_conf,rule_reason=self.rules.check(log,ts)
             if rule_type is not None:
-                # Snapshot the window after adding this log. The API queues
-                # this inference after sending the rule result to its caller.
+                shadow_fields=None
+                # Snapshot after adding this log; shadow scoring never changes
+                # the authoritative rule result.
                 if rule_shadow_callback is not None:
-                    rule_shadow_callback(self._build_window(ip).copy())
+                    try:
+                        shadow_fields=rule_shadow_callback(self._build_window(ip).copy())
+                    except Exception as exc:
+                        logger.warning("Rule-hit LSTM shadow scoring failed: %s",exc)
                 suppressed=self._check_cooldown(ip,rule_type,ts)
                 latency_ms=(time.perf_counter()-t0)*1000
                 self._record_metrics(rule_type,"rule",latency_ms)
                 prob_map={_api_label(c):(round(rule_conf,4) if _api_label(c)==rule_type else 0.0) for c in self.classes}
-                return {
+                result={
                     "attack_type":rule_type,
                     "raw_attack_type":rule_type,
                     "confidence":round(rule_conf,4),
@@ -158,6 +169,13 @@ class MicroSOCDetector:
                     "suppressed":suppressed,
                     "reason":rule_reason,
                 }
+                if isinstance(shadow_fields,dict) and shadow_fields.get("lstm_checked") is True:
+                    result.update({
+                        key:shadow_fields[key]
+                        for key in ("lstm_checked","lstm_score","lstm_label")
+                        if key in shadow_fields
+                    })
+                return result
 
         x=self._build_window(ip)
         probs=self.model(x,training=False).numpy()[0]
