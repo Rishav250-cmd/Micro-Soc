@@ -56,7 +56,9 @@ def build_dataset(
 ) -> list[LogEvent]:
     """Generate the full mixed dataset, write its files, and print label totals."""
     rng = random.Random(seed)
-    normal_logs = generate_normal_logs(2000, start_time, seed=rng.randrange(2**32))
+    # Keep a healthy normal baseline while making each attack class visible
+    # in the dashboard's incident-only table during a demo.
+    normal_logs = generate_normal_logs(1200, start_time, seed=rng.randrange(2**32))
     timeline_start = datetime.fromisoformat(normal_logs[0]["time"])
     timeline_end = datetime.fromisoformat(normal_logs[-1]["time"])
     timeline_seconds = (timeline_end - timeline_start).total_seconds()
@@ -65,8 +67,8 @@ def build_dataset(
 
     # Spread the individual request attacks from the start to the end of the
     # normal traffic timeline instead of appending one large attack block.
-    sqli_logs = generate_sqli_logs(100, timeline_start, seed=rng.randrange(2**32))
-    xss_logs = generate_xss_logs(100, timeline_start, seed=rng.randrange(2**32))
+    sqli_logs = generate_sqli_logs(150, timeline_start, seed=rng.randrange(2**32))
+    xss_logs = generate_xss_logs(150, timeline_start, seed=rng.randrange(2**32))
     _spread_across_timeline(sqli_logs, timeline_start, timeline_seconds)
     _spread_across_timeline(xss_logs, timeline_start, timeline_seconds)
     attack_logs.extend(sqli_logs)

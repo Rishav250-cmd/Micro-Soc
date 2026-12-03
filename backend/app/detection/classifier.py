@@ -83,6 +83,7 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
                 shadow_score = round(shadow_score, 4)
             return {
                 "available": True,
+                "lstm_checked": result.get("lstm_checked") is True and shadow_score is not None,
                 "ml_label": shadow_label,
                 "ml_score": shadow_score,
                 "rule_label": label,
@@ -114,8 +115,6 @@ def get_ml_result(log_or_window: Any) -> dict[str, Any]:
             "available": True,
             "ml_label": label,
             "ml_score": score,
-            "rule_label": None,
-            "rule_score": None,
             "reason": _reason_text(result.get("reason")),
             "source": source,
         }
@@ -137,13 +136,14 @@ def select_detection(rule_detections: list[dict], ml_result: dict) -> dict[str, 
             rule_label = ml_result.get("rule_label") or ml_label
             if rule_label in (None, "normal"):
                 return None
+            shadow_scored = ml_result.get("lstm_checked") is True
             return {
                 "attack_type": rule_label,
                 "severity": ml_result.get("severity") or "high",
                 "score": float(ml_result.get("rule_score") or 0.0),
                 "reason": str(ml_result.get("reason") or "Varish ML rule matched."),
-                "ml_score": float(ml_score) if ml_score is not None else None,
-                "ml_label": ml_label,
+                "ml_score": float(ml_score) if shadow_scored and ml_score is not None else None,
+                "ml_label": ml_label if shadow_scored else None,
                 "source": "rule",
             }
         if (

@@ -34,28 +34,6 @@ def ensure_log_status_columns() -> None:
             )
 
 
-def ensure_log_classification_columns() -> None:
-    """Add classification progress and model output to existing SQLite logs."""
-    inspector = inspect(engine)
-    if "log_events" not in inspector.get_table_names():
-        return
-    columns = {column["name"] for column in inspector.get_columns("log_events")}
-    with engine.begin() as connection:
-        if "classification_status" not in columns:
-            # Existing rows predate this tracking, so consider them complete.
-            connection.exec_driver_sql(
-                "ALTER TABLE log_events ADD COLUMN classification_status VARCHAR NOT NULL DEFAULT 'complete'"
-            )
-        if "classification_label" not in columns:
-            connection.exec_driver_sql("ALTER TABLE log_events ADD COLUMN classification_label VARCHAR")
-        if "classification_score" not in columns:
-            connection.exec_driver_sql("ALTER TABLE log_events ADD COLUMN classification_score FLOAT")
-        if "classification_source" not in columns:
-            connection.exec_driver_sql("ALTER TABLE log_events ADD COLUMN classification_source VARCHAR")
-        if "classification_reason" not in columns:
-            connection.exec_driver_sql("ALTER TABLE log_events ADD COLUMN classification_reason TEXT")
-
-
 def ensure_incident_agent_columns() -> None:
     """Add agent execution fields to existing SQLite databases."""
     inspector = inspect(engine)

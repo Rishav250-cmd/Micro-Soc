@@ -396,19 +396,6 @@ td:last-child { border-radius: 0 13px 13px 0; }
 .ml-score-number { font-size: 10px; }
 .table-message { padding: 28px 14px; color: var(--muted); font: 12px var(--mono); text-align: center; }
 
-.incoming-activity { margin: 0 0 18px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--soft); }
-.activity-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-.activity-heading h3 { margin: 0; font: 500 15px var(--sans); }
-.activity-heading > span { color: var(--muted); font: 10px var(--mono); }
-.activity-list { display: grid; gap: 7px; }
-.activity-row { display: grid; grid-template-columns: minmax(145px, .8fr) minmax(200px, 2fr) minmax(200px, 1fr); align-items: center; gap: 12px; padding: 10px 11px; border-radius: 13px; background: var(--card); }
-.activity-identity { display: grid; gap: 2px; }
-.activity-identity strong { font: 500 10px var(--mono); }
-.activity-identity span,.activity-result { color: var(--muted); font: 10px var(--mono); }
-.activity-request { margin: 0; overflow: hidden; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.activity-result { text-align: right; }
-.activity-pending { color: var(--amber); }
-.activity-error { color: var(--red); }
 
 .panel-description { margin: 0 0 15px; color: var(--muted); font-size: 12px; }
 .approval-list { display: grid; gap: 9px; }
@@ -480,8 +467,6 @@ td:last-child { border-radius: 0 13px 13px 0; }
   .showing-count { margin-top: 10px; }
   .approval-list { grid-template-columns: 1fr; }
   .test-log-form { padding: 12px; }
-  .activity-row { grid-template-columns: 1fr; gap: 4px; }
-  .activity-result { text-align: left; }
   .field,.filters .field { flex-basis: 145px; }
   .field-url { flex-basis: 100%; }
   .footer { flex-direction: column; }

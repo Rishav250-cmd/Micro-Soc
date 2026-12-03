@@ -3,6 +3,7 @@
   "use strict";
 
   const BASE_URL = "http://localhost:8000";
+  const INCIDENT_LIMIT = 1000;
   const USE_FAKE_DATA = new URLSearchParams(window.location.search).get("fake") === "1";
   const fakeDataReady = USE_FAKE_DATA
     ? new Promise((resolve, reject) => {
@@ -30,12 +31,7 @@
       await fakeDataReady;
       return window.MicroSOCFakeData.incidents;
     }
-    return getJson("/incidents");
-  }
-
-  async function getLogs() {
-    if (USE_FAKE_DATA) return [];
-    return getJson("/logs?limit=10");
+    return getJson(`/incidents?limit=${INCIDENT_LIMIT}`);
   }
 
   async function getStats() {
@@ -113,7 +109,6 @@
     BASE_URL,
     USE_FAKE_DATA,
     getIncidents,
-    getLogs,
     getStats,
     getPending,
     getMlStatus,

@@ -23,11 +23,6 @@ class LogEvent(Base):
     label = Column(String, nullable=True)
     blocked = Column(Boolean, nullable=False, default=False)
     rate_limited = Column(Boolean, nullable=False, default=False)
-    classification_status = Column(String, nullable=False, default="pending", server_default=text("'pending'"))
-    classification_label = Column(String, nullable=True)
-    classification_score = Column(Float, nullable=True)
-    classification_source = Column(String, nullable=True)
-    classification_reason = Column(Text, nullable=True)
 
     detections = relationship("Detection", back_populates="event")
     incident = relationship("Incident", back_populates="event", uselist=False)

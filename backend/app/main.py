@@ -15,7 +15,6 @@ from app.database.db import (
     ensure_detection_ml_columns,
     ensure_failed_agent_review_queue,
     ensure_incident_agent_columns,
-    ensure_log_classification_columns,
     ensure_log_status_columns,
 )
 from app.routes import agent, approvals, detections, incidents, logs, ml
@@ -34,7 +33,6 @@ async def lifespan(app: FastAPI):
         logger.warning("GOOGLE_API_KEY is missing; response-agent runs will fail until it is configured.")
     Base.metadata.create_all(bind=engine)
     ensure_log_status_columns()
-    ensure_log_classification_columns()
     ensure_incident_agent_columns()
     ensure_failed_agent_review_queue()
     ensure_detection_ml_columns()

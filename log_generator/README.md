@@ -16,6 +16,11 @@ current directory. `sample_logs.json` contains 20 mixed events for quick API
 checks. Use `--output-dir path/to/folder` to choose another output folder. A
 seed makes the generated data repeatable.
 
+The seed-777 dashboard/evaluation set contains 1,200 normal logs and 732
+labeled attack events across SQL injection, XSS, brute force, and traffic
+spikes. This mix keeps a clean baseline while making the incident table useful
+for demos; the generated data is synthetic, not production traffic.
+
 ## File formats
 
 - `logs.json` and `sample_logs.json` are JSON lists of log event objects.

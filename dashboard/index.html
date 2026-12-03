@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261203g">
-    <script src="api.js?v=20261203g" defer></script>
+    <link rel="stylesheet" href="styles.css?v=20261203h">
+    <script src="api.js?v=20261203h" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.2/chart.umd.min.js" defer></script>
-    <script src="app.js?v=20261203g" defer></script>
+    <script src="app.js?v=20261203h" defer></script>
   </head>
   <body>
     <div class="wrap">
@@ -112,7 +112,7 @@
           <section class="panel incidents-panel" aria-labelledby="events-title">
             <div class="section-heading">
               <div><p class="eyebrow">ACTIVITY</p><h2 id="events-title">Recent incidents</h2></div>
-              <span class="count-pill" id="events-total">0 recent logs</span>
+              <span class="count-pill" id="events-total">0 incidents</span>
             </div>
 
             <form class="test-log-form" id="test-log-form">
@@ -126,11 +126,6 @@
               </div>
               <p class="test-log-message" id="test-log-message" role="status" aria-live="polite" hidden></p>
             </form>
-
-            <div class="incoming-activity" aria-label="Recent incoming log activity">
-              <div class="activity-heading"><h3>Incoming log activity</h3><span>Updates on the five-second refresh</span></div>
-              <div class="activity-list" id="activity-list" aria-live="polite"></div>
-            </div>
 
             <div class="table-controls">
               <div class="filters" aria-label="Filter incidents">

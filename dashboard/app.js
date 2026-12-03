@@ -17,7 +17,6 @@
     eventsTotal: document.getElementById("events-total"),
     showingCount: document.getElementById("showing-count"),
     incidentsBody: document.getElementById("incidents-body"),
-    activityList: document.getElementById("activity-list"),
     testLogForm: document.getElementById("test-log-form"),
     testLogMessage: document.getElementById("test-log-message"),
     tableMessage: document.getElementById("table-message"),
@@ -83,7 +82,6 @@
   let isLoading = false;
   let reloadRequested = false;
   let lastRenderedRows = null;
-  let lastRenderedActivity = null;
   let lastRenderedStats = null;
   let currentPending = [];
   const approvalMessages = new Map();
@@ -157,6 +155,7 @@
     elements.averageMlScore.textContent = averageMlScore === null || averageMlScore === undefined
       ? "—"
       : Number(averageMlScore).toFixed(4);
+    elements.eventsTotal.textContent = `${incidents.length} incidents`;
   }
 
   function countSummary(counts, labels) {
@@ -481,66 +480,6 @@
     });
   }
 
-  function renderActivity(logs) {
-    const activityKey = JSON.stringify([logs, allIncidents]);
-    if (activityKey === lastRenderedActivity) return;
-    lastRenderedActivity = activityKey;
-    elements.activityList.replaceChildren();
-    elements.eventsTotal.textContent = `${logs.length} recent logs`;
-    if (!logs.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty-state";
-      empty.textContent = "No incoming logs yet. Send logs to POST /logs.";
-      elements.activityList.appendChild(empty);
-      return;
-    }
-
-    const incidentsByEvent = new Map(allIncidents.map((incident) => [Number(incident.event_id), incident]));
-    logs.forEach((log) => {
-      const row = document.createElement("article");
-      row.className = "activity-row";
-      const identity = document.createElement("div");
-      identity.className = "activity-identity";
-      const event = document.createElement("strong");
-      event.textContent = `Event ${log.id}`;
-      const time = document.createElement("span");
-      time.textContent = `${formatTime(log.time)} · ${log.ip}`;
-      identity.append(event, time);
-
-      const request = document.createElement("p");
-      request.className = "activity-request";
-      request.textContent = `${log.method} ${log.url} · HTTP ${log.status}`;
-
-      const result = document.createElement("span");
-      result.className = "activity-result";
-      const incident = incidentsByEvent.get(Number(log.id));
-      if (log.blocked || log.classification_status === "skipped") {
-        result.textContent = "Saved · classification skipped";
-      } else if (log.classification_status === "pending") {
-        result.textContent = "Saved · classification pending";
-        result.classList.add("activity-pending");
-      } else if (log.classification_status === "failed") {
-        result.textContent = "Saved · classification failed";
-        result.classList.add("activity-error");
-      } else if (log.classification_status === "unavailable") {
-        result.textContent = "Saved · ML unavailable; no fallback rule matched";
-        result.classList.add("activity-error");
-      } else if (incident) {
-        result.textContent = `Detected ${readable(incident.attack_type)} · ${readable(incident.source)}`;
-      } else if (log.classification_label === "normal") {
-        const score = Number(log.classification_score);
-        result.textContent = `LSTM classified normal · anomaly ${Number.isFinite(score) ? score.toFixed(4) : "—"}`;
-      } else if (log.classification_label) {
-        const score = Number(log.classification_score);
-        result.textContent = `No incident · ${readable(log.classification_label)} · score ${Number.isFinite(score) ? score.toFixed(4) : "—"}`;
-      } else {
-        result.textContent = "Saved · no incident detected";
-      }
-      row.append(identity, request, result);
-      elements.activityList.appendChild(row);
-    });
-  }
-
   function applyFilters() {
     const attackType = elements.attackFilter.value;
     const severity = elements.severityFilter.value;
@@ -698,7 +637,7 @@
       const eventId = result && Array.isArray(result.ids) ? result.ids[0] : null;
       elements.testLogMessage.className = "test-log-message test-log-success";
       elements.testLogMessage.textContent = eventId
-        ? `Log accepted as event ${eventId}. It will appear in Incoming log activity while classification runs.`
+        ? `Log accepted as event ${eventId}. A row appears here if it triggers a detection.`
         : "Log accepted. Refreshing incidents…";
       if (eventId) {
         // Render the accepted log immediately; classification completes later.
@@ -722,14 +661,13 @@
     isLoading = true;
     elements.dataMode.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "OFFLINE DEMO" : "LIVE API";
     try {
-      const [incidents, stats, pending, logs] = await Promise.all([
+      const [incidents, stats, pending] = await Promise.all([
         window.MicroSOCAPI.getIncidents(),
         window.MicroSOCAPI.getStats(),
         window.MicroSOCAPI.getPending(),
-        window.MicroSOCAPI.getLogs(),
       ]);
-      if (!Array.isArray(incidents) || !Array.isArray(pending) || !Array.isArray(logs)) {
-        throw new Error("Backend returned an unexpected incident, log, or approval list.");
+      if (!Array.isArray(incidents) || !Array.isArray(pending)) {
+        throw new Error("Backend returned an unexpected incident or approval list.");
       }
       let mlStatus = null;
       try {
@@ -739,7 +677,6 @@
         console.warn("ML status is unavailable:", error);
       }
       allIncidents = incidents;
-      renderActivity(logs);
       renderCounters(incidents, stats);
       const statsKey = JSON.stringify(stats);
       if (statsKey !== lastRenderedStats) {
