@@ -3,6 +3,7 @@ from collections import defaultdict,deque
 import numpy as np
 import tensorflow as tf
 import time
+from threading import Lock
 
 from ml.features import extract_features,parse_timestamp
 from ml.rules import RuleEngine
@@ -51,6 +52,10 @@ class MicroSOCDetector:
         self.downgraded_fp=0
         self.suppressed_alerts=0
         self.total_latency_ms=0.0
+        self.rule_shadow_count=0
+        self.rule_shadow_score_sum=0.0
+        self.rule_shadow_last_score=None
+        self.rule_shadow_lock=Lock()
 
     def _build_window(self,ip):
         win=list(self.ip_windows[ip])
@@ -93,6 +98,13 @@ class MicroSOCDetector:
 
     def get_metrics(self):
         avg_ms=(self.total_latency_ms/self.total_logs) if self.total_logs else 0.0
+        with self.rule_shadow_lock:
+            shadow_metrics={
+                "scored_rule_hits":self.rule_shadow_count,
+                "average_score":round(self.rule_shadow_score_sum/self.rule_shadow_count,4)
+                    if self.rule_shadow_count else None,
+                "last_score":self.rule_shadow_last_score,
+            }
         return {
             "total_logs_scanned":self.total_logs,
             "detections_by_class":{_api_label(label): count for label, count in self.by_class.items()},
@@ -100,8 +112,23 @@ class MicroSOCDetector:
             "downgraded_false_positives":self.downgraded_fp,
             "suppressed_alerts":self.suppressed_alerts,
             "avg_latency_ms":round(avg_ms,2),
+            "rule_lstm_shadow_scoring":shadow_metrics,
         }
-    def predict(self,log,use_rules=True):
+
+    def record_rule_shadow_score(self,window):
+        """Record an LSTM anomaly score for a rule hit without changing its result."""
+        probs=self.model(window,training=False).numpy()[0]
+        normal_index=next(
+            index for index,label in enumerate(self.classes)
+            if _api_label(label)=="normal"
+        )
+        score=round(1.0-float(probs[normal_index]),4)
+        with self.rule_shadow_lock:
+            self.rule_shadow_count+=1
+            self.rule_shadow_score_sum+=score
+            self.rule_shadow_last_score=score
+
+    def predict(self,log,use_rules=True,rule_shadow_callback=None):
         t0=time.perf_counter()
         ip=log["ip"]
         ts=parse_timestamp(log["time"])
@@ -112,6 +139,10 @@ class MicroSOCDetector:
         if use_rules:
             rule_type,rule_conf,rule_reason=self.rules.check(log,ts)
             if rule_type is not None:
+                # Snapshot the window after adding this log. The API queues
+                # this inference after sending the rule result to its caller.
+                if rule_shadow_callback is not None:
+                    rule_shadow_callback(self._build_window(ip).copy())
                 suppressed=self._check_cooldown(ip,rule_type,ts)
                 latency_ms=(time.perf_counter()-t0)*1000
                 self._record_metrics(rule_type,"rule",latency_ms)

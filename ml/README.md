@@ -47,7 +47,7 @@ uvicorn ml.api:app --reload --port 8002
 ```
 
 ### `GET /metrics`
-Returns live in-memory counters: `total_logs_scanned`, `detections_by_class`, `detections_by_source`, `downgraded_false_positives`, `suppressed_alerts`, and `avg_latency_ms`.
+Returns live in-memory counters: `total_logs_scanned`, `detections_by_class`, `detections_by_source`, `downgraded_false_positives`, `suppressed_alerts`, `avg_latency_ms`, and `rule_lstm_shadow_scoring` (`scored_rule_hits`, `average_score`, and `last_score`). Rule-hit shadow scores are computed after the original response is sent; they do not affect the returned rule result or the source/classification counters.
 
 ### `POST /predict?use_rules=true`
 Pass `?use_rules=false` to bypass `ml/rules.py` and run pure LSTM inference (recommended when integrating with an external backend rule engine).

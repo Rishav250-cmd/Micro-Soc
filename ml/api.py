@@ -2,7 +2,7 @@ import csv
 import os
 from contextlib import asynccontextmanager
 from typing import List, Optional
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel
 from ml.detector import MicroSOCDetector
 
@@ -50,13 +50,30 @@ def metrics():
 
 
 @app.post("/predict")
-def predict(log: LogEntry, use_rules: bool = True):
-    return detector.predict(log.model_dump(), use_rules=use_rules)
+def predict(log: LogEntry, background_tasks: BackgroundTasks, use_rules: bool = True):
+    def queue_shadow_score(window):
+        background_tasks.add_task(detector.record_rule_shadow_score, window)
+
+    return detector.predict(
+        log.model_dump(),
+        use_rules=use_rules,
+        rule_shadow_callback=queue_shadow_score,
+    )
 
 
 @app.post("/predict_batch")
-def predict_batch(req: BatchRequest, use_rules: bool = True):
-    results = [detector.predict(log.model_dump(), use_rules=use_rules) for log in req.logs]
+def predict_batch(req: BatchRequest, background_tasks: BackgroundTasks, use_rules: bool = True):
+    def queue_shadow_score(window):
+        background_tasks.add_task(detector.record_rule_shadow_score, window)
+
+    results = [
+        detector.predict(
+            log.model_dump(),
+            use_rules=use_rules,
+            rule_shadow_callback=queue_shadow_score,
+        )
+        for log in req.logs
+    ]
     return {"results": results}
 
 
