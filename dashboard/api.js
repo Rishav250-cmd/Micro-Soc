@@ -16,7 +16,7 @@
 
   async function getJson(path) {
     try {
-      const response = await fetch(`${BASE_URL}${path}`);
+      const response = await fetch(`${BASE_URL}${path}`, { cache: "no-store" });
       if (!response.ok) throw new Error(`Request failed (${response.status}) for ${path}`);
       return await response.json();
     } catch (error) {
@@ -63,10 +63,15 @@
 
   async function getLog(id) {
     if (USE_FAKE_DATA) return null;
-    const logs = await getJson("/logs?limit=100");
+    const logs = await getLogs(100);
     return Array.isArray(logs)
       ? logs.find((log) => Number(log.id) === Number(id)) || null
       : null;
+  }
+
+  async function getLogs(limit = 12) {
+    if (USE_FAKE_DATA) return [];
+    return getJson(`/logs?limit=${encodeURIComponent(limit)}`);
   }
 
   async function postJson(path, body) {
@@ -113,6 +118,7 @@
     getMlStatus,
     getDetection,
     getLog,
+    getLogs,
     postLog,
     postApproval,
   });

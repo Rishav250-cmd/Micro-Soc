@@ -15,6 +15,8 @@
     threatRingLabel: document.getElementById("threat-ring-label"),
     threatRingFill: document.getElementById("threat-ring-fill"),
     eventsTotal: document.getElementById("events-total"),
+    eventFeedList: document.getElementById("event-feed-list"),
+    eventFeedUpdated: document.getElementById("event-feed-updated"),
     showingCount: document.getElementById("showing-count"),
     incidentsBody: document.getElementById("incidents-body"),
     testLogForm: document.getElementById("test-log-form"),
@@ -75,6 +77,7 @@
   };
 
   let allIncidents = [];
+  let allLogs = [];
   let attackChartInstance = null;
   let severityChartInstance = null;
   let sourceChartInstance = null;
@@ -134,7 +137,7 @@
     return new Date(hasZone ? value : `${value}Z`);
   }
 
-  function renderCounters(incidents, stats) {
+  function renderCounters(incidents, stats, logCount) {
     const byStatus = stats.by_status || {};
     const bySeverity = stats.by_severity || {};
     const bySource = stats.by_source || {};
@@ -155,7 +158,53 @@
     elements.averageMlScore.textContent = averageMlScore === null || averageMlScore === undefined
       ? "—"
       : Number(averageMlScore).toFixed(4);
-    elements.eventsTotal.textContent = `${incidents.length} events`;
+    elements.eventsTotal.textContent = `${logCount} logs · ${incidents.length} incidents`;
+  }
+
+  function renderEventFeed(logs, incidents) {
+    elements.eventFeedList.replaceChildren();
+    if (!logs.length) {
+      const empty = document.createElement("li");
+      empty.className = "event-feed-empty";
+      empty.textContent = "No recent log events.";
+      elements.eventFeedList.appendChild(empty);
+    }
+
+    const incidentByEvent = new Map(incidents.map((incident) => [Number(incident.event_id), incident]));
+    logs.forEach((log) => {
+      const row = document.createElement("li");
+      row.className = "event-feed-item";
+
+      const meta = document.createElement("span");
+      meta.className = "event-feed-meta";
+      const id = document.createElement("strong");
+      id.textContent = `Event ${log.id}`;
+      const timeIp = document.createElement("span");
+      timeIp.textContent = `${formatTime(log.time)} · ${log.ip}`;
+      meta.append(id, timeIp);
+
+      const request = document.createElement("span");
+      request.className = "event-feed-request";
+      request.title = `${log.method} ${log.url}`;
+      request.textContent = `${log.method} ${log.url} · HTTP ${log.status}`;
+
+      const result = document.createElement("span");
+      result.className = "event-feed-result";
+      const incident = incidentByEvent.get(Number(log.id));
+      if (log.blocked) result.textContent = "Blocked before classification";
+      else if (log.rate_limited) result.textContent = "Rate limited before classification";
+      else if (incident) result.textContent = `Detected ${readable(incident.attack_type)} · ${readable(incident.source || "rule")}`;
+      else if (Date.now() - parseApiTime(log.time).getTime() < 10000) result.textContent = "Classification pending";
+      else result.textContent = "Saved · no incident detected";
+
+      row.append(meta, request, result);
+      elements.eventFeedList.appendChild(row);
+    });
+
+    const updated = new Intl.DateTimeFormat(undefined, {
+      hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Kolkata",
+    }).format(new Date());
+    elements.eventFeedUpdated.textContent = `Checked ${updated} IST`;
   }
 
   function countSummary(counts, labels) {
@@ -684,12 +733,13 @@
     isLoading = true;
     elements.dataMode.textContent = window.MicroSOCAPI.USE_FAKE_DATA ? "OFFLINE DEMO" : "LIVE API";
     try {
-      const [incidents, stats, pending] = await Promise.all([
+      const [incidents, stats, pending, logs] = await Promise.all([
         window.MicroSOCAPI.getIncidents(),
         window.MicroSOCAPI.getStats(),
         window.MicroSOCAPI.getPending(),
+        window.MicroSOCAPI.getLogs(12),
       ]);
-      if (!Array.isArray(incidents) || !Array.isArray(pending)) {
+      if (!Array.isArray(incidents) || !Array.isArray(pending) || !Array.isArray(logs)) {
         throw new Error("Backend returned an unexpected incident or approval list.");
       }
       let mlStatus = null;
@@ -700,7 +750,9 @@
         console.warn("ML status is unavailable:", error);
       }
       allIncidents = incidents;
-      renderCounters(incidents, stats);
+      allLogs = logs;
+      renderCounters(incidents, stats, logs.length);
+      renderEventFeed(allLogs, allIncidents);
       const statsKey = JSON.stringify(stats);
       if (statsKey !== lastRenderedStats) {
         renderCharts(stats);

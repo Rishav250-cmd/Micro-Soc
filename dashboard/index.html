@@ -8,10 +8,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261203d">
-    <script src="api.js?v=20261203d" defer></script>
+    <link rel="stylesheet" href="styles.css?v=20261203e">
+    <script src="api.js?v=20261203e" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.6.2/chart.umd.min.js" defer></script>
-    <script src="app.js?v=20261203d" defer></script>
+    <script src="app.js?v=20261203e" defer></script>
   </head>
   <body>
     <div class="wrap">
@@ -126,6 +126,11 @@
               </div>
               <p class="test-log-message" id="test-log-message" role="status" aria-live="polite" hidden></p>
             </form>
+
+            <section class="event-feed" aria-labelledby="event-feed-title">
+              <div class="event-feed-heading"><h3 id="event-feed-title">Incoming log activity</h3><span id="event-feed-updated">Waiting for logs</span></div>
+              <ul class="event-feed-list" id="event-feed-list" aria-live="polite"><li class="event-feed-empty">Loading recent logs…</li></ul>
+            </section>
 
             <div class="table-controls">
               <div class="filters" aria-label="Filter incidents">
