@@ -380,7 +380,7 @@
 
     elements.investigationSummary.textContent = reason || "No classifier reason was returned for this detection.";
     elements.investigationModel.textContent = label !== null && label !== undefined
-      ? `LSTM output: ${readable(label)} · anomaly score ${score === null || score === undefined ? "unavailable" : Number(score).toFixed(2)}`
+      ? `LSTM output: ${readable(label)} · anomaly score ${score === null || score === undefined ? "unavailable" : Number(score).toFixed(4)}`
       : "LSTM output is unavailable for this incident.";
     elements.investigationSourceNote.textContent = source === "ml"
       ? "Detected by Varish's LSTM model."
@@ -467,7 +467,7 @@
         makeCell(incident.ip, "ip-address"),
         attackCell,
         severityCell,
-        makeCell(Number(incident.score).toFixed(2), "score-cell"),
+        makeCell(Number(incident.score).toFixed(4), "score-cell"),
         makeCell(readable(incident.action)),
         approvalCell,
         statusCell,
